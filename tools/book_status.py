@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import BASE, TEMPLATES  # noqa: E402
+from model import birth_families, registry_problems  # noqa: E402
 
 REG = os.path.join(BASE, "data", "book_registry.csv")
 TPL = os.path.join(TEMPLATES, "book_status.html")
@@ -33,11 +34,11 @@ def access(rows):
         return "польські архіви"
     if "FamilySearch" in where:
         return "FamilySearch"
-    if any(r["доступ"].startswith("онлайн") for r in rows):
+    if any(r["доступ"].lower().startswith("онлайн") for r in rows):
         return "інше онлайн"
-    if any(r["доступ"] == "лише запит" for r in rows):
+    if any(r["доступ"].lower() == "лише запит" for r in rows):
         return "запит в архів"
-    if any(r["доступ"] == "не знайдено" for r in rows):
+    if any(r["доступ"].lower() == "не знайдено" for r in rows):
         return "книгу не знайдено"
     return "невідомо"
 
@@ -61,6 +62,9 @@ def book_state(parts):
 def load():
     with open(REG, encoding="utf-8-sig", newline="") as fh:
         rows = list(csv.DictReader(fh, delimiter=";"))
+    for x in registry_problems(rows):
+        print("УВАГА:", x, file=sys.stderr)
+    rows = [r for r in rows if None not in r and None not in r.values()]
     groups = collections.OrderedDict()
     for i, r in enumerate(rows):
         if r["стан"] not in STATES:
@@ -111,10 +115,7 @@ def probable_links():
     with open(TREE, encoding="utf-8") as fh:
         tree = json.load(fh)
     people = {p["id"]: p for p in tree["people"]}
-    parents = collections.defaultdict(list)
-    for f in tree["families"]:
-        for c in f.get("children", []):
-            parents[c].append(f)
+    parents = birth_families(tree)
 
     def name(i):
         return " ".join(x for x in (people[i]["given"], people[i].get("surname")) if x) if i in people else "невідомо"
@@ -125,7 +126,7 @@ def probable_links():
         if i in seen:
             continue
         seen.add(i)
-        for f in parents[i]:
+        for f in [parents[i]] if i in parents else []:
             pair = [f.get("husband"), f.get("wife")]
             queue += [x for x in pair if x]
             link = f.get("child_links", {}).get(i, {})

@@ -121,6 +121,7 @@ aside.panel.open { transform: none; }
 .card .mark { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; }
 .card.doc .mark, .m.doc { background: var(--ok); }
 .card.oral .mark, .m.oral { border: 1.5px solid var(--muted); background: transparent; }
+.card.men .mark, .m.men { border: 1.5px solid var(--ok); background: linear-gradient(90deg, var(--ok) 50%, transparent 50%); }
 .card.idx .mark, .m.idx { border: 1.5px solid var(--ok); background: transparent; }
 .card.mon .mark, .m.mon { border: 1.5px solid var(--accent); background: transparent; }
 .legend { font: 13px system-ui, sans-serif; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
@@ -144,6 +145,7 @@ aside.panel.open { transform: none; }
 .themebtn { margin-left: 0 !important; }
 .basis { display: inline-block; font: 12px system-ui, sans-serif; padding: 2px 8px; border-radius: 10px; margin-bottom: 10px; }
 .basis.doc { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.basis.men { background: var(--chip); color: var(--ok); }
 .basis.oral { background: var(--chip); color: var(--muted); }
 .basis.mon { background: var(--chip); color: var(--accent); }
 .basis.idx { background: var(--chip); color: var(--ok); }
@@ -187,7 +189,7 @@ aside.panel.open { transform: none; }
   <div class="rootlbl"><label for="rootq">Предки для:</label>
     <span class="combo"><input id="rootq" type="text" role="combobox" aria-expanded="false" aria-controls="rootlist" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Ім'я, прізвище, село, рік"><span class="rootlist" id="rootlist" role="listbox" hidden></span></span></div>
   <label class="sidelbl"><input type="checkbox" id="sidechk"> Бічні лінії</label>
-  <span class="legend"><i class="m prob"></i> ймовірно <i class="m dim" title="Предки за ймовірним зв'язком: стануть звичайними, коли його доведемо">Аб</i> залежить від імовірного <i class="m doc"></i> є документ <i class="m idx"></i> за покажчиком <i class="m oral"></i> зі слів</span>
+  <span class="legend"><i class="m prob"></i> ймовірно <i class="m dim" title="Предки за ймовірним зв'язком: стануть звичайними, коли його доведемо">Аб</i> залежить від імовірного <i class="m doc"></i> власний запис <i class="m men"></i> лише згадано <i class="m idx"></i> за покажчиком <i class="m oral"></i> зі слів</span>
   <button class="themebtn" id="themebtn" type="button">Тема</button>
 </header>
 
@@ -219,12 +221,14 @@ const P = Object.fromEntries(DATA.people.map(p => [p.id, p]));
 const S = Object.fromEntries(DATA.sources.map(s => [s.id, s]));
 const FAMS = DATA.families;
 const PLACES = DATA.places || {};
+const YEAR = new Date().getFullYear();
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const q = s => esc(s).replace(/\?/g, '<span class="q">?</span>');
 
 function fmtDate(s) {
   if (!s) return "";
+  if (s.includes("..")) { const [a, b] = s.split(".."); return `між ${fmtDate(a)} і ${fmtDate(b)}`; }
   let pre = "";
   if (s[0] === "~") { pre = "бл. "; s = s.slice(1); }
   else if (s[0] === "<") { pre = "до "; s = s.slice(1); }
@@ -236,7 +240,13 @@ function fmtDate(s) {
 }
 function year(s) { if (!s) return ""; const m = s.match(/\d{4}/); return m ? (s[0] === "~" ? "бл. " : "") + m[0] : ""; }
 
-function parentFam(id) { return FAMS.find(f => (f.children || []).includes(id)); }
+const linkType = (f, id) => f.child_links?.[id]?.type || "birth";
+// родина кровних батьків; усиновлення, опіка й вітчим — окремо
+function parentFam(id) { return FAMS.find(f => (f.children || []).includes(id) && linkType(f, id) === "birth"); }
+function otherParentFams(id) { return FAMS.filter(f => (f.children || []).includes(id) && linkType(f, id) !== "birth"); }
+const LINK_TXT = { adopted: "Усиновлення", foster: "Опікуни", step: "Вітчим, мачуха" };
+const birthKids = f => (f.children || []).filter(c => linkType(f, c) === "birth");
+const julian = ev => ev?.calendar === "julian" ? " (ст. ст.)" : "";
 function spouseFams(id) { return FAMS.filter(f => f.husband === id || f.wife === id); }
 // зведені брати й сестри: діти інших шлюбів батька чи матері
 function halfSibs(id) {
@@ -269,9 +279,11 @@ const chart = document.getElementById("chart");
 const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 let cardEls = [], links = [];
 
-function isDocumented(p) { return allSources(p).some(x => S[x].kind === "archive"); }
-function basisOf(p) { const k = allSources(p).map(x => S[x].kind); return k.includes("archive") ? "doc" : k.includes("index") ? "idx" : k.includes("monument") ? "mon" : "oral"; }
-const BASIS_TXT = { doc: "Є архівний документ", idx: "Лише за покажчиком (без скану оригіналу)", mon: "Лише за надгробком (без архівного запису)", oral: "Лише зі слів родини" };
+// власний запис: архівне джерело самої події (народження, шлюбу, смерті), а не згадка в чужому
+function ownRecord(p) { return [p.birth, p.death, ...spouseFams(p.id).map(f => f.marriage)].some(ev => (ev?.sources || []).some(x => S[x]?.kind === "archive")); }
+function isDocumented(p) { return ownRecord(p); }
+function basisOf(p) { const k = allSources(p).map(x => S[x].kind); return ownRecord(p) ? "doc" : k.includes("archive") ? "men" : k.includes("index") ? "idx" : k.includes("monument") ? "mon" : "oral"; }
+const BASIS_TXT = { doc: "Є власний архівний запис", men: "Лише згадано в чужих записах", idx: "Лише за покажчиком (без скану оригіналу)", mon: "Лише за надгробком (без архівного запису)", oral: "Лише зі слів родини" };
 // джерела поза метриками: зі слів родини, надгробки, фото
 const NONREC = new Set(["family", "monument", "photo"]);
 const KIND_BADGE = { index: "покажчик", monument: "надгробок", photo: "фото" };
@@ -331,7 +343,7 @@ function render() {
     chart.appendChild(l);
   }
   function cardHTML(p) {
-    const b = p.birth?.date ? fmtDate(p.birth.date) : "";
+    const b = fmtDate(p.birth?.date || p.birth?.baptism);
     const d = p.death?.date ? fmtDate(p.death.date) : "";
     const life = d ? `${b || "?"} – ${d}` : b;
     const pl = p.birth?.place || p.death?.place || "";
@@ -480,7 +492,7 @@ function docGroups(p) {
   const isArch = x => S[x] && !NONREC.has(S[x].kind);
   // тип запису — за книгою (шлюбний запис часто прикріплений і до дати народження)
   const bookType = x => { let b0 = S[x]?.book || (S[x]?.title || "").slice(0, 80); if (/^свідоцтв/i.test(b0)) b0 = (S[x]?.title || "").slice(0, 40); const b = b0.replace(/позашлюбн\S*/gi, "");
-    return /шлюб|вінч|обшук/i.test(b) ? 1 : /помер|смерт/i.test(b) ? 2 : /народж/i.test(b) ? 0 : null; };
+    return /шлюб|вінч|обшук/i.test(b) ? 1 : /помер|смерт|похов|похор/i.test(b) ? 2 : /народж|хрещ/i.test(b) ? 0 : null; };
   const addOwn = (sids, role, ord) => sids.filter(x => S[x] && !used.has(x)).forEach(x => {
     if (NONREC.has(S[x].kind)) return;
     const bt = bookType(x);
@@ -488,7 +500,7 @@ function docGroups(p) {
     used.add(x); own.push({ sid: x, role, ord, y: srcYear(x) });
   });
   const birthYear = parseInt(year(p.birth?.date).replace(/\D/g, "")) || null;
-  const historic = !birthYear || birthYear < 1940;
+  const historic = !birthYear || birthYear < YEAR - 75;
   // 1. власні
   addOwn(evSrc(p.birth), "Народження", 0);
   spouseFams(id).sort((a, b) => (a.marriage?.date || "9").localeCompare(b.marriage?.date || "9")).forEach(f => {
@@ -508,7 +520,7 @@ function docGroups(p) {
       used.add(x); own.push({ sid: x, role: ev + " — виведено з: " + kind, ord: 3, y: srcYear(x) });
     }));
   if (historic && !own.some(o => o.ord === 0)) missing.unshift("народження");
-  if (historic && (p.death || (birthYear && birthYear < 1900)) && !own.some(o => o.ord === 2)) missing.push("смерть");
+  if (historic && (p.death || (birthYear && birthYear < YEAR - 110)) && !own.some(o => o.ord === 2)) missing.push("смерть");
   // 2. згадки в записах рідних
   const ev = (rid, what) => { const q2 = P[rid]; if (!q2) return [];
     return what === "b" ? evSrc(q2.birth) : what === "d" ? evSrc(q2.death) : spouseFams(rid).flatMap(f => evSrc(f.marriage)); };
@@ -579,7 +591,7 @@ function docsHTML(p) {
 function eventRows(label, ev, extra) {
   if (!ev) return "";
   const parts = [];
-  if (ev.date) parts.push(fmtDate(ev.date));
+  if (ev.date) parts.push(fmtDate(ev.date) + julian(ev));
   if (ev.place) parts.push(esc(PLACES[ev.place]?.full || ev.place));
   if (ev.house) parts.push(`хата № ${esc(ev.house)}`);
   const hist = ev.place && PLACES[ev.place]?.historical;
@@ -598,9 +610,9 @@ function select(id, open = true) {
   markSel(id);
 
   let facts = "";
-  facts += eventRows("Народження", p.birth, p.birth?.baptism ? `<dt>Хрещення</dt><dd>${fmtDate(p.birth.baptism)}</dd>` : "");
+  facts += eventRows("Народження", p.birth, p.birth?.baptism ? `<dt>Хрещення</dt><dd>${fmtDate(p.birth.baptism)}${julian(p.birth)}</dd>` : "");
   if (p.death) {
-    facts += eventRows("Смерть", p.death, (p.death.burial ? `<dt>Похорон</dt><dd>${fmtDate(p.death.burial)}</dd>` : "")
+    facts += eventRows("Смерть", p.death, (p.death.burial ? `<dt>Похорон</dt><dd>${fmtDate(p.death.burial)}${julian(p.death)}</dd>` : "")
       + (p.death.age ? `<dt>Вік</dt><dd>${esc(p.death.age)}</dd>` : "")
       + (p.death.cause ? `<dt>Причина</dt><dd>${esc(p.death.cause)}</dd>` : ""));
   }
@@ -620,10 +632,11 @@ function select(id, open = true) {
     const hs = halfSibs(id);
     if (hs.length) rel += `<dt>Зведені брати, сестри</dt><dd class="rel">${hs.map(h => personLink(h.id) + `<span class="q"> (${h.via})</span>`).join("<br>")}</dd>`;
   }
+  otherParentFams(id).forEach(f => rel += `<dt>${LINK_TXT[linkType(f, id)] || "Інші батьки"}</dt><dd class="rel">${[f.husband, f.wife].filter(Boolean).map(personLink).join("<br>")}</dd>`);
   spouseFams(id).forEach(f => {
     const sp = f.husband === id ? f.wife : f.husband;
     if (sp) rel += `<dt>Шлюб</dt><dd class="rel">${personLink(sp)}${f.marriage?.date ? `<br>${fmtDate(f.marriage.date)}${f.marriage.place ? ", " + esc(f.marriage.place) : ""}` : ""}</dd>`;
-    if (f.children?.length) rel += `<dt>Діти</dt><dd class="rel">${f.children.map(c => personLink(c) + (isProbParent(c, id) ? '<span class="q"> (ймовірно)</span>' : "")).join("<br>")}</dd>`;
+    if (f.children?.length) rel += `<dt>Діти</dt><dd class="rel">${f.children.map(c => personLink(c) + (linkType(f, c) !== "birth" ? ` <span class="q">(${(LINK_TXT[linkType(f, c)] || "").toLowerCase()})</span>` : "") + (isProbParent(c, id) ? '<span class="q"> (ймовірно)</span>' : "")).join("<br>")}</dd>`;
   });
 
   const notes = (p.notes || []).map(n => `<li>${q(n)}</li>`).join("");
@@ -661,7 +674,7 @@ document.getElementById("title").textContent = DATA.project.title;
 function plural(n, one, few, many) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many; }
 function statLine(people, nSrc) {
   const n = people.length;
-  return `<b>${n}</b> ${plural(n, "особа", "особи", "осіб")} · ${people.filter(isDocumented).length} з документами · ${nSrc} ${plural(nSrc, "архівний запис", "архівні записи", "архівних записів")}`;
+  return `<b>${n}</b> ${plural(n, "особа", "особи", "осіб")} · ${people.filter(isDocumented).length} з власним записом · ${nSrc} ${plural(nSrc, "архівний запис", "архівні записи", "архівних записів")}`;
 }
 const ALL_STATS = statLine(DATA.people, DATA.sources.filter(s => s.kind === "archive").length);
 function showStats() {

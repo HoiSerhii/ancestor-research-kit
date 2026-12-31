@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import BASE  # noqa: E402
+from model import LIFESPAN, NOW, OFFICE_YEARS, birth_date, birth_families, book_kind, book_kinds  # noqa: E402
 
 DATA = os.path.join(BASE, "data", "tree.json")
 
@@ -44,9 +45,8 @@ def yr(s):
 
 
 # ---- оцінка, чого бракує кожному прямому предку і де приблизно шукати (колишній dashboard.py)
-LIVING_AFTER = 1940      # народжені пізніше — архівних записів не шукаємо
-CHURCH_UNTIL = 1945      # шлюби пізніше — поза метричними книгами
-DEATH_NEEDED_BEFORE = 1900
+ARCHIVE_UNTIL = NOW - OFFICE_YEARS        # новіші записи ще в РАЦС
+DEATH_NEEDED_BEFORE = NOW - LIFESPAN      # без дати смерті, але живим уже бути не може
 
 
 
@@ -56,24 +56,22 @@ def book_type(s):
     b = s.get("book") or (s.get("title") or "")[:80]
     if re.match(r"свідоцтв", b, re.I):  # РАЦС: тип — у назві («про народження»)
         b = (s.get("title") or "")[:40]
-    b = re.sub(r"позашлюбн\w*", "", b, flags=re.I)
-    if re.search(r"шлюб|вінч|обшук", b, re.I):
-        return "m"
-    if re.search(r"помер|смерт", b, re.I):
-        return "d"
-    if re.search(r"народж", b, re.I):
-        return "b"
-    return None
+    return book_kind(b)
+
+
+def span(date):
+    """Роки пошуку навколо відомої дати й ширина похибки."""
+    ys = [int(y) for y in re.findall(r"\d{4}", date)]
+    w = 3 if date[:1] in "~<>" else 1
+    return ys[0] - w, ys[-1] + w, w
 
 
 def compute(d):
     P = {p["id"]: p for p in d["people"]}
     S = {s["id"]: s for s in d["sources"]}
     PL = d.get("places", {})
-    par, fams = {}, collections.defaultdict(list)
+    par, fams = birth_families(d), collections.defaultdict(list)
     for f in d["families"]:
-        for c in f.get("children", []):
-            par[c] = f
         for k in ("husband", "wife"):
             if f.get(k):
                 fams[f[k]].append(f)
@@ -133,7 +131,7 @@ def compute(d):
         out = []
         for f in fams[pid]:
             for c in f.get("children", []):
-                y = yr((P.get(c, {}).get("birth") or {}).get("date"))
+                y = yr(birth_date(P.get(c, {})))
                 if y:
                     out.append((y, (P[c].get("birth") or {}).get("place")))
         return sorted(out, key=lambda x: x[0])
@@ -151,7 +149,7 @@ def compute(d):
         g = gen(n)
         b = p.get("birth") or {}
         dth = p.get("death") or {}
-        by = yr(b.get("date"))
+        by = yr(birth_date(p))
         ky = kids_years(a)
         fc = ky[0][0] if ky else None
         lc = ky[-1][0] if ky else None
@@ -162,15 +160,15 @@ def compute(d):
 
         # народження
         ev = {}
-        if by and by > LIVING_AFTER:
+        if by and by > ARCHIVE_UNTIL:
             ev["b"] = {"st": "na"}
         else:
             s = state(b.get("sources"), "b")
             e = s or {"st": "miss"}
             if e["st"] != "found":
                 if by:
-                    w = 3 if (b.get("date") or "")[:1] in "~<>" else 1
-                    e["est"] = {"place": b.get("place") or res, "lo": by - w, "hi": by + w, "basis": ("приблизна дата: " if w > 1 else "дата відома: ") + (b.get("date") or "")}
+                    lo, hi, w = span(birth_date(p))
+                    e["est"] = {"place": b.get("place") or res, "lo": lo, "hi": hi, "basis": ("приблизна дата: " if w > 1 else "дата відома: ") + birth_date(p)}
                 elif fc:
                     e["est"] = {"place": b.get("place") or ((cfam or {}).get("marriage") or {}).get("place") if fem else (b.get("place") or res),
                                 "lo": fc - (40 if fem else 45), "hi": fc - (16 if fem else 18), "basis": f"за першою дитиною ({fc})"}
@@ -185,9 +183,9 @@ def compute(d):
         else:
             m = cfam.get("marriage") or {}
             my = yr(m.get("date"))
-            fk = sorted(yr((P.get(c, {}).get("birth") or {}).get("date")) or 9999 for c in cfam.get("children", []) if c in P)
+            fk = sorted(yr(birth_date(P.get(c, {}))) or 9999 for c in cfam.get("children", []) if c in P)
             fk = fk[0] if fk and fk[0] < 9999 else None
-            if (my and my > CHURCH_UNTIL) or (not my and fk and fk > CHURCH_UNTIL):
+            if (my and my > ARCHIVE_UNTIL) or (not my and fk and fk > ARCHIVE_UNTIL):
                 ev["m"] = {"st": "na"}
             else:
                 s = state(m.get("sources"), "m")
@@ -196,7 +194,8 @@ def compute(d):
                     wife = P.get(cfam.get("wife") or "", {})
                     mpl = m.get("place") or (wife.get("birth") or {}).get("place") or res
                     if my:
-                        e["est"] = {"place": mpl, "lo": my - 1, "hi": my + 1, "basis": "дата відома"}
+                        lo, hi, _ = span(m["date"])
+                        e["est"] = {"place": mpl, "lo": lo, "hi": hi, "basis": "дата відома"}
                     elif fk:
                         e["est"] = {"place": mpl, "lo": fk - 10, "hi": fk, "basis": f"за першою дитиною ({fk})"}
                 ev["m"] = e
@@ -204,18 +203,18 @@ def compute(d):
 
         # смерть
         dy = yr(dth.get("date"))
-        if (dy and dy > CHURCH_UNTIL) or (not dy and not (by_est and by_est < DEATH_NEEDED_BEFORE)):
+        if (dy and dy > ARCHIVE_UNTIL) or (not dy and not (by_est and (by_est < DEATH_NEEDED_BEFORE or "death" in p))):
             ev["d"] = {"st": "na"}
         else:
             s = state(dth.get("sources"), "d")
             e = s or {"st": "miss"}
             if e["st"] != "found":
                 if dy:
-                    w = 3 if (dth.get("date") or "")[:1] in "~<>" else 1
-                    e["est"] = {"place": dth.get("place") or res, "lo": dy - w, "hi": dy + w, "basis": ("приблизна дата: " if w > 1 else "дата відома: ") + (dth.get("date") or "")}
+                    lo, hi, w = span(dth["date"])
+                    e["est"] = {"place": dth.get("place") or res, "lo": lo, "hi": hi, "basis": ("приблизна дата: " if w > 1 else "дата відома: ") + (dth.get("date") or "")}
                 elif by_est:
                     lo = max(lc or by_est + 20, by_est + 20)
-                    e["est"] = {"place": dth.get("place") or res, "lo": lo, "hi": min(by_est + 85, 1945), "basis": "широка оцінка: після останньої дитини", "wide": True}
+                    e["est"] = {"place": dth.get("place") or res, "lo": lo, "hi": by_est + 90, "basis": "широка оцінка: після останньої дитини", "wide": True}
             ev["d"] = e
 
         parents_known = a in par and bool(par[a].get("husband") or par[a].get("wife"))
@@ -224,6 +223,7 @@ def compute(d):
             "id": a, "n": n, "g": g, "line": line(n),
             "name": " ".join(x for x in [p.get("surname"), p.get("given"), p.get("patronymic")] if x),
             "sex": p.get("sex"),
+            "rite": p.get("rite") or "",
             "life": (str(by) if by else ("бл. " + str(by_est) if by_est else "?")) + ("–" + str(dy) if dy else ""),
             "res": res or "",
             "parents": parents_known,
@@ -281,6 +281,8 @@ def load_registry():
             except ValueError:
                 continue
             r["i"] = i
+            r["доступ"] = r["доступ"].lower()
+            r["kinds"] = book_kinds(r["тип_книги"])
             rows.append(r)
     return rows
 
@@ -305,18 +307,26 @@ def book_label(r):
     }
 
 
-def match(e, k, reg_by_village):
-    """Стан однієї відсутньої події за довідником."""
+def match(e, k, reg_by_village, rite=""):
+    """Стан однієї відсутньої події за довідником.
+
+    Якщо обряд людини відомий, спершу її книги, а книги іншого обряду — запасні (rim_*).
+    Невідомий — усі книги села рівноправні.
+    """
     est = e.get("est") or {}
     place, lo, hi = est.get("place"), est.get("lo"), est.get("hi")
     if not place or not lo:
         return {"st": "unknown", "why": "немає оцінки місця чи року"}
+    if lo > ARCHIVE_UNTIL:
+        return {"st": "office", "place": place, "lo": lo, "hi": hi}
+    hi = max(lo, min(hi, ARCHIVE_UNTIL))
     village = PLACE_ALIAS.get(place, place)
-    rows = [r for r in reg_by_village.get(village, []) if r["тип_книги"] == TYPE[k] and r["y0"] <= hi and r["y1"] >= lo]
+    rows = [r for r in reg_by_village.get(village, []) if k in r["kinds"] and r["y0"] <= hi and r["y1"] >= lo]
     if not reg_by_village.get(village):
         return {"st": "unknown", "why": f"села «{place}» немає в довіднику", "place": place, "lo": lo, "hi": hi}
-    prim = [r for r in rows if r["обряд"] != "рим.-кат."]
-    rim = [r for r in rows if r["обряд"] == "рим.-кат."]
+    own = lambda r: not rite or not r["обряд"] or rite in r["обряд"] or "цивільн" in r["обряд"]
+    prim = [r for r in rows if own(r)]
+    rim = [r for r in rows if not own(r)]
     on = [r for r in prim if r["доступ"].startswith("онлайн")]
     req = [r for r in prim if r["доступ"] == "лише запит"]
     gap = [r for r in prim if r["доступ"] in NO_BOOK]
@@ -345,7 +355,7 @@ def match(e, k, reg_by_village):
         st = "limit"
     else:
         # книг на ці роки в довіднику немає: якщо вікно цілком раніше за найранішу книгу — межа
-        same = [r for r in reg_by_village[village] if r["тип_книги"] == TYPE[k] and r["доступ"] not in NO_BOOK]
+        same = [r for r in reg_by_village[village] if k in r["kinds"] and r["доступ"] not in NO_BOOK]
         first = min((r["y0"] for r in same), default=None)
         st = "limit" if first and hi < first else "unknown"
         if st == "limit":
@@ -356,7 +366,7 @@ def match(e, k, reg_by_village):
     return base
 
 
-ORDER = ["online", "online_rim", "request", "online_wide", "unknown", "limit"]
+ORDER = ["online", "online_rim", "request", "online_wide", "unknown", "office", "limit"]
 
 
 def person_state(evs):
@@ -385,24 +395,24 @@ def fallbacks(d):
     P = {p["id"]: p for p in d["people"]}
     S = {s["id"]: s for s in d["sources"]}
     kids = collections.defaultdict(list)
+    birth_families_ = birth_families(d)
     for f in d["families"]:
         for k in ("husband", "wife"):
             if f.get(k):
-                kids[f[k]] += [c for c in f.get("children", []) if c in P]
+                kids[f[k]] += [c for c in f.get("children", []) if birth_families_.get(c) is f]
                 my = yr((f.get("marriage") or {}).get("date"))
                 if my:
                     kids[f[k] + "#m"].append(my)
 
     def own_year(pid):
         p = P[pid]
-        y = yr((p.get("birth") or {}).get("date"))
+        y = yr(birth_date(p))
         if y:
             return y
         my = kids.get(pid + "#m")
         if my:
             return min(my) - 24
-        dy = yr((p.get("death") or {}).get("date"))
-        return None if not dy else None
+        return None
 
     def est_birth(pid, depth=0):
         y = own_year(pid)
@@ -435,7 +445,7 @@ def build():
         by_v[r["село_в_базі"]].append(r)
 
     PP = {p["id"]: p for p in d["people"]}
-    parf = {c: f for f in d["families"] for c in f.get("children", [])}
+    parf = birth_families(d)
     spf = collections.defaultdict(list)
     for f in d["families"]:
         for k in ("husband", "wife"):
@@ -506,19 +516,19 @@ def build():
                 est["lo"], est["hi"] = (eb - 10, eb + 10) if k == "b" else (eb + 16, eb + 35)
                 est["basis"] = (est.get("basis", "") + "; рік — оцінка за нащадками").strip("; ")
             e = dict(e, est=est)
-            m = match(e, k, by_v)
+            m = match(e, k, by_v, row["rite"])
             m["basis"] = est.get("basis", "")
             m["was"] = e["st"]  # miss / index / family
             def opts(ids):
                 out = []
                 for i in ids:
                     r = REGI[i]
-                    lab = f'{r["село_в_базі"].split(" (")[0]}, {r["тип_книги"][:3]}. {r["y0"]}–{r["y1"]}'
+                    lab = f'{r["село_в_базі"].split(" (")[0]}, {TYPE[k][:3]}. {r["y0"]}–{r["y1"]}' + (f' ({r["обряд"]})' if r["обряд"] else "")
                     sh = "-".join(x for x in [r["фонд"], r["опис"], r["справа"]] if x)
                     out.append({"label": lab, "link": r["посилання"], "shifr": (r["архів"] + " " + sh).strip(),
-                                "cov": min(m.get("hi", 0), r["y1"]) - max(m.get("lo", 0), r["y0"]), "rim": r["обряд"] == "рим.-кат."})
+                                "cov": min(m.get("hi", 0), r["y1"]) - max(m.get("lo", 0), r["y0"])})
                 out.sort(key=lambda o: (-o["cov"], not o["link"]))
-                return out[:3]
+                return out[:4]
             m["books"] = opts(m.get("on") or m.get("rim_on") or [])
             m["reqb"] = opts(m.get("req") or m.get("rim_req") or [])
             evs[k] = m
@@ -543,10 +553,9 @@ def build():
         r = reg[[x["i"] for x in reg].index(i)]
         b = book_label(r)
         b["items"] = sorted(items, key=lambda x: (x["wide"], -x["g"]))
-        b["rim"] = r["обряд"] == "рим.-кат."
         b["score"] = sum(0.3 if x["wide"] else (1.5 if x["end"] else 1) for x in items)
         books.append(b)
-    books.sort(key=lambda b: (b["rim"], -b["score"]))
+    books.sort(key=lambda b: -b["score"])
     reqs = collections.defaultdict(list)
     for i, items in req_q.items():
         r = reg[[x["i"] for x in reg].index(i)]
@@ -597,7 +606,7 @@ a.p { color:var(--ink); text-decoration:none; border-bottom:1px dotted var(--mut
   <div class="sub" id="sub"></div>
 </header>
 <main>
-  <p class="note">Прямі предки, у яких чогось бракує, а книга, де це може бути, є онлайн (або відомо, що лише за запитом). У клітинці: роки, які шукати, і книга. «Є» — запис уже знайдено; «—» — не шукаємо (живі, після 1945). Ім'я відкриває людину в дереві.</p>
+  <p class="note">Прямі предки, у яких чогось бракує, а книга, де це може бути, є онлайн (або відомо, що лише за запитом). У клітинці: роки, які шукати, і книга. «Є» — запис уже знайдено; «—» — не шукаємо: людина може бути живою або запис ще в РАЦС (там зберігають книги до 75 років). Для народжених у 1880–1930 перевірте також списки загиблих, репресованих і жертв Голодомору. Ім'я відкриває людину в дереві.</p>
   <div class="filters"><label>Лінія <select id="fl"><option value="">усі</option></select></label><label><input type="checkbox" id="fw"> показувати й смерті з дуже приблизним роком</label><span id="cnt"></span></div>
   <div class="tw"><table id="t"></table></div>
 </main>
@@ -611,10 +620,11 @@ D.lines.forEach(l => fl.insertAdjacentHTML("beforeend", `<option>${esc(l)}</opti
 const FIND = ["online", "online_rim", "online_wide"];
 function cell(e, wide, isEnd) {
   if (!e || e.st === "na") return `<span class="no">—</span>`;
+  if (e.st === "office") return `<span class="no">найімовірніше, ще в РАЦС</span>`;
   if (e.st === "found") return `<span class="ok">є${e.y ? " (" + e.y + ")" : ""}</span>`;
   if (FIND.includes(e.st) && (wide || e.st !== "online_wide")) {
     const bk = e.books.map(b => b.link ? `<a href="${esc(b.link)}" target="_blank" rel="noopener" title="${esc(b.shifr)}">${esc(b.label)}</a>` : `${esc(b.label)} <span class="y">(${esc(b.shifr)}, посилання немає)</span>`).join("<br>");
-    return `<div class="find"><b>шукати ${win(e.lo, e.hi)}</b>${e.st === "online_wide" ? ' <span class="y">(рік дуже приблизний)</span>' : ""}${e.st === "online_rim" ? ' <span class="y">(лише рим.-кат. книга)</span>' : ""}${isEnd ? ' <span class="end">· назве батьків</span>' : ""}<br>${bk}</div>`;
+    return `<div class="find"><b>шукати ${win(e.lo, e.hi)}</b>${e.st === "online_wide" ? ' <span class="y">(рік дуже приблизний)</span>' : ""}${e.st === "online_rim" ? ' <span class="y">(книга іншого обряду)</span>' : ""}${isEnd ? ' <span class="end">· назве батьків</span>' : ""}<br>${bk}</div>`;
   }
   if (e.st === "online_wide") return `<span class="no">рік невідомий — увімкніть «дуже приблизні»</span>`;
   if (e.st === "request") return `<span class="req">лише запит: ${e.reqb.map(b => esc(b.shifr)).join(", ")}</span>`;

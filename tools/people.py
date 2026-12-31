@@ -21,24 +21,35 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import BASE  # noqa: E402
+from model import birth_date, link_type  # noqa: E402
 
 TREE = os.path.join(BASE, "data", "tree.json")
 LIMIT = 60
 
 # Написання одного імені. Нове написання дописувати в наявний рядок.
 NAMES = """
-Дем'ян Дам'ян Даміан
-Юрій Георгій
-Микола Миколай Николай
-Стефан Степан
-Теодор Федір Феодор
+Дем'ян Дам'ян Даміан Damianus
+Юрій Георгій Georgius Jerzy
+Василь Basilius Bazyli Wasyl
+Петро Petrus Piotr
+Павло Paulus Paweł
+Михайло Michael Michał
+Григорій Gregorius Grzegorz Hryń
+Андрій Andreas Andrzej
+Яків Jacobus Jakub
+Марія Maria
+Катерина Catharina Katarzyna
+Розалія Rosalia Rozalia
+Микола Миколай Николай Nicolaus Mikołaj
+Стефан Степан Stephanus Szczepan
+Теодор Федір Феодор Theodorus Fedko
 Теодора Федора Феодора
 Теодозія Теодосія Феодосія
 Теодозій Феодосій
 Параскева Пракседа Праксида
-Анна Ганна
-Іван Іоан
-Йосиф Йосип
+Анна Ганна Anna Hanna
+Іван Іоан Joannes Johannes Ioannes Jan
+Йосиф Йосип Josephus Józef
 Йосифа Йозефа
 Олексій Алексій Олекса
 Олександр Александр
@@ -124,6 +135,8 @@ def years(date):
     if not m:
         return None
     y = int(m.group())
+    if ".." in date:
+        return y, int(re.findall(r"\d{4}", date)[-1])
     return (0, y) if date.startswith("<") else (y, 9999) if date.startswith(">") else (y, y)
 
 
@@ -157,6 +170,8 @@ class Tree:
                 if x and (f.get("marriage") or {}).get("place"):
                     self.wedding[x].append(f["marriage"]["place"])
             for c in f.get("children") or []:
+                if link_type(f, c) != "birth":
+                    continue
                 pr = ((f.get("child_links") or {}).get(c) or {}).get("probable")
                 for x, side in ((h, "father"), (w, "mother")):
                     if x:
@@ -199,7 +214,7 @@ class Tree:
 
     def name(self, i):
         p = self.P[i]
-        return " ".join(x for x in (p["given"], p.get("patronymic"), p.get("surname") or "(без прізвища)") if x)
+        return " ".join(x for x in (p.get("given"), p.get("patronymic"), p.get("surname") or "(без прізвища)") if x)
 
     def at(self, a, g):
         """Предок кореня в поколінні g на шляху до предка a."""
@@ -209,7 +224,7 @@ class Tree:
 
     def relation(self, i):
         root = self.P[self.root]["given"]
-        male = self.P[i]["sex"] == "M"
+        male = self.P[i].get("sex") == "M"
         if i == self.root:
             return f"{root}, корінь дерева"
         if i in self.blood:
@@ -239,7 +254,7 @@ class Tree:
         chain, pr, x = [], False, i
         while self.hop[x]:
             y, p, kind = self.hop[x]
-            m = self.P[x]["sex"] == "M"
+            m = self.P[x].get("sex") == "M"
             chain.append({"S": ("чоловік", "дружина"), "P": ("батько", "мати"), "C": ("син", "дочка")}[kind][0 if m else 1])
             pr, x = pr or p, y
         path = " → ".join(chain)
@@ -296,11 +311,11 @@ def main():
     hits, unknown, how = [], collections.Counter(), collections.Counter()
     for i, p in tree.P.items():
         marks = []
-        if a.id and i != a.id or a.sex and p["sex"] != a.sex or a.line and (i not in tree.up or i == tree.root):
+        if a.id and i != a.id or a.sex and p.get("sex") != a.sex or a.line and (i not in tree.up or i == tree.root):
             continue
         if a.given:
-            if not wanted & set(words(p["given"])):
-                if a.exact or not any(wanted & set(words(re.sub(r"\(.*?\)", "", v))) for v in p.get("variants") or []):
+            if not wanted & set(words(p.get("given"))):
+                if a.exact or not any(wanted & set(words(re.sub(r"\(.*?\)", "", v))) for v in (p.get("variants") or []) + [p.get("latin") or ""]):
                     continue
                 marks.append("лише в «інших написаннях»")
         if a.patronymic and not norm(p.get("patronymic")).startswith(norm(a.patronymic)):
@@ -322,23 +337,23 @@ def main():
         if a.place and not place_match(tree.places, a.place, b.get("place")):
             if any(place_match(tree.places, a.place, x) for x in [d.get("place")] + tree.wedding[i]):
                 marks.append("місце смерті чи шлюбу")
-            elif any(place_match(tree.places, a.place, tree.S[s].get("parish")) for s in p["sources"] if s in tree.S):
+            elif any(place_match(tree.places, a.place, tree.S[s].get("parish")) for s in (p.get("sources") or []) if s in tree.S):
                 marks.append("місце лише за парафією джерел")
             else:
-                if not (b.get("place") or d.get("place") or tree.wedding[i] or any(tree.S[s].get("parish") for s in p["sources"] if s in tree.S)):
+                if not (b.get("place") or d.get("place") or tree.wedding[i] or any(tree.S[s].get("parish") for s in (p.get("sources") or []) if s in tree.S)):
                     unknown["місця"] += 1
                 continue
         skip = False
-        for rng, ev, label in ((a.born, b, "народження"), (a.died, d, "смерті")):
+        for rng, ev, label in ((a.born, birth_date(p), "народження"), (a.died, d.get("date"), "смерті")):
             if rng:
-                y = years(ev.get("date"))
+                y = years(ev)
                 if not y:
                     unknown[label] += 1
                 if not y or y[1] < rng[0] or y[0] > rng[1]:
                     skip = True
         if skip:
             continue
-        hits.append((years(b.get("date")) or (9999,), i, marks))
+        hits.append((years(birth_date(p)) or (9999,), i, marks))
         how.update(marks)
 
     hits.sort(key=lambda h: (h[0], int(h[1][1:])))
@@ -350,7 +365,7 @@ def main():
             "через шлюб" if i in tree.hop else "без зв'язку"
         kinds[k] += 1
         b, d = p.get("birth") or {}, p.get("death") or {}
-        life = f"{b.get('date') or '?'} – {d.get('date') or '?'}"
+        life = f"{birth_date(p) or '?'} – {d.get('date') or '?'}"
         where = b.get("place") or d.get("place") or ""
         rows.append(f"{i}  {tree.name(i)}, {life}{', ' + where if where else ''}\n      {r}" + (f"  [{'; '.join(marks)}]" if marks else ""))
     if not a.count:
@@ -361,7 +376,7 @@ def main():
         print()
     print(f"Знайдено: {len(hits)} із {len(tree.P)}" + (" (" + ", ".join(f"{k} {n}" for k, n in kinds.most_common()) + ")" if hits else ""))
     if a.given:
-        c = collections.Counter(tree.P[i]["given"] for _, i, _ in hits)
+        c = collections.Counter(tree.P[i].get("given") or "?" for _, i, _ in hits)
         print("Написання імені: " + (", ".join(f"{k} {n}" for k, n in c.most_common()) or "немає"))
         if not a.exact and norm(a.given) not in GROUPS:
             print("Варіантів цього імені в списку NAMES немає: шукано лише таке написання.")

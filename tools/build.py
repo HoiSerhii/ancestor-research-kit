@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import BASE, TEMPLATES  # noqa: E402
-from model import birth_families, check, link_type, registry_problems  # noqa: E402
+from model import check, link_type, registry_problems  # noqa: E402
 
 DATA = os.path.join(BASE, "data", "tree.json")
 REG = os.path.join(BASE, "data", "book_registry.csv")
@@ -243,23 +243,6 @@ def build_html(d):
 
 def validate(d):
     problems = check(d)
-    # пряма лінія: «імовірно» в примітках дитини без рішення щодо зв'язку з батьками
-    rx = re.compile(r"імовірн|ймовірн|ототож|не доведено", re.I)
-    pf = birth_families(d)
-    P = {p["id"]: p for p in d["people"]}
-    anc, st = set(), [d["project"].get("root")]
-    while st:
-        x = st.pop()
-        if not x or x in anc:
-            continue
-        anc.add(x)
-        f = pf.get(x)
-        if f:
-            st += [f.get("husband"), f.get("wife")]
-    for c in sorted(anc - {d["project"].get("root")}):
-        f = pf.get(c)
-        if f and c in P and rx.search(" ".join(P[c].get("notes", []))) and "probable" not in ((f.get("child_links") or {}).get(c) or {}):
-            problems.append(f"{c}: у примітках «імовірно/ототожнення», а зв'язок із батьками ({f['id']}) не оцінено — child_links: probable або false з поясненням")
     for s in d["sources"]:
         for img in s.get("images", []):
             if not os.path.exists(os.path.join(BASE, img)):

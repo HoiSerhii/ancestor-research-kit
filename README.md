@@ -1,8 +1,8 @@
 # Ancestor Research Kit — каркас для дослідження родоводу
 
-Готова структура проєкту, скрипти й правила, щоб шукати предків в архівних книгах разом з ШІ-помічником (Claude, Codex, ChatGPT) або самостійно. Виросло з реального дослідження в архівах Галичини й Наддніпрянщини. Даних реальних людей тут немає: приклад вигаданий.
+Як скласти родовід і знайти предків в українських архівах разом з ШІ-помічником (Claude, ChatGPT, Codex) або самостійно: готова структура проєкту, скрипти для родинного дерева й GEDCOM, правила роботи з метричними книгами, сповідними розписами й ревізькими казками. Виросло з реального дослідження в архівах Галичини й Наддніпрянщини. Даних реальних людей тут немає: приклад вигаданий.
 
-*A starter kit for genealogy research in Ukrainian and Galician archives with an AI assistant: data rules, scripts, archive guides. In Ukrainian.*
+**In English.** A starter kit for Ukrainian genealogy research with an AI assistant: how to trace ancestors in Ukrainian and Galician archives (metrical books, confession lists, revision lists), keep evidence apart from guesses, track which books have been read, and build a family tree page and a GEDCOM file. Plain Python, no dependencies. The documentation is in Ukrainian; an assistant can read it and work with you in any language.
 
 ## Якщо ви ШІ-помічник і отримали це посилання
 

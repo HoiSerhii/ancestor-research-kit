@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Будує output/tree.html, output/tree.ged і output/what_to_find.html з data/tree.json.
+
+Запуск з кореня проєкту:   python tools/build.py
+Потрібен лише Python 3 (без додаткових бібліотек).
+"""
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import BASE, TEMPLATES  # noqa: E402
+
+DATA = os.path.join(BASE, "data", "tree.json")
+OUT_DIR = os.path.join(BASE, "output")
+OUT_HTML = os.path.join(OUT_DIR, "tree.html")
+OUT_GED = os.path.join(OUT_DIR, "tree.ged")
+
+MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
+
+# ---------------------------------------------------------------- dates
+def ged_date(s):
+    """'1908-06-11' -> '11 JUN 1908'; '~1874' -> 'ABT 1874'; '<1929' -> 'BEF 1929'."""
+    if not s:
+        return None
+    s = s.strip()
+    prefix = ""
+    if s[0] == "~":
+        prefix, s = "ABT ", s[1:]
+    elif s[0] == "<":
+        prefix, s = "BEF ", s[1:]
+    elif s[0] == ">":
+        prefix, s = "AFT ", s[1:]
+    m = re.fullmatch(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?", s)
+    if not m:
+        return prefix + s
+    y, mo, dd = m.groups()
+    parts = []
+    if dd:
+        parts.append(str(int(dd)))
+    if mo:
+        parts.append(MONTHS[int(mo) - 1])
+    parts.append(y)
+    return prefix + " ".join(parts)
+
+
+# ---------------------------------------------------------------- gedcom
+def ged_lines(level, tag, value=None):
+    """Рядок GEDCOM з розбиттям довгого тексту на CONC/CONT."""
+    out = []
+    if value is None or value == "":
+        return [f"{level} {tag}"]
+    chunks = str(value).split("\n")
+    first = True
+    for chunk in chunks:
+        pieces = [chunk[i:i + 200] for i in range(0, len(chunk), 200)] or [""]
+        for j, piece in enumerate(pieces):
+            if first:
+                out.append(f"{level} {tag} {piece}")
+                first = False
+            elif j == 0:
+                out.append(f"{level + 1} CONT {piece}")
+            else:
+                out.append(f"{level + 1} CONC {piece}")
+    return out
+
+
+def build_gedcom(d):
+    people = {p["id"]: p for p in d["people"]}
+    sources = {s["id"]: s for s in d["sources"]}
+    places = d.get("places", {})
+    fams = d["families"]
+
+    def place(name):
+        return places.get(name, {}).get("full", name)
+
+    def cite(level, sid):
+        s = sources.get(sid, {})
+        L = [f"{level} SOUR @{sid}@"]
+        page = []
+        if s.get("entry"):
+            page.append(f"запис № {s['entry']}")
+        if s.get("image_no"):
+            page.append(f"FamilySearch, зображення {s['image_no']}")
+        if page:
+            L.append(f"{level + 1} PAGE {', '.join(page)}")
+        return L
+
+    def event(tag, ev, extra_date_key=None):
+        L = [f"1 {tag}"]
+        if ev.get("date"):
+            L.append(f"2 DATE {ged_date(ev['date'])}")
+        if ev.get("place"):
+            L.append(f"2 PLAC {place(ev['place'])}")
+        if ev.get("house"):
+            L.append(f"2 ADDR хата № {ev['house']}")
+        if ev.get("cause"):
+            L.append(f"2 CAUS {ev['cause']}")
+        if ev.get("age"):
+            L += ged_lines(2, "NOTE", f"Вік: {ev['age']}")
+        if ev.get("note"):
+            L += ged_lines(2, "NOTE", ev["note"])
+        for sid in ev.get("sources", []):
+            L += cite(2, sid)
+        return L
+
+    out = [
+        "0 HEAD",
+        "1 SOUR RODOVID_BUILD",
+        "2 NAME build.py",
+        "1 GEDC",
+        "2 VERS 5.5.1",
+        "2 FORM LINEAGE-LINKED",
+        "1 CHAR UTF-8",
+        "1 LANG Ukrainian",
+        "1 SUBM @U1@",
+        "0 @U1@ SUBM",
+        "1 NAME Родовід",
+    ]
+
+    for p in d["people"]:
+        pid = p["id"]
+        out.append(f"0 @{pid}@ INDI")
+        given = " ".join(x for x in [p.get("given", ""), p.get("patronymic", "")] if x)
+        out.append(f"1 NAME {given} /{p.get('surname', '')}/")
+        if p.get("given"):
+            out.append(f"2 GIVN {p['given']}")
+        if p.get("surname"):
+            out.append(f"2 SURN {p['surname']}")
+        if p.get("latin"):
+            out.append(f"1 NAME {p['latin']}")
+            out.append("2 TYPE aka")
+        if p.get("alias_surname"):
+            out.append(f"1 NAME {given} /{p['alias_surname']}/")
+            out.append("2 TYPE aka")
+        for mn in p.get("married_names", []):
+            out.append(f"1 NAME {p.get('given', '')} /{mn}/")
+            out.append("2 TYPE married")
+        out.append(f"1 SEX {p.get('sex', 'U')}")
+        b = p.get("birth")
+        if b:
+            out += event("BIRT", b)
+            if b.get("baptism"):
+                out += event("CHR", {"date": b["baptism"], "place": b.get("place"), "sources": b.get("sources", [])})
+        dth = p.get("death")
+        if dth:
+            out += event("DEAT", dth)
+            if dth.get("burial"):
+                out += event("BURI", {"date": dth["burial"], "place": dth.get("place"), "sources": dth.get("sources", [])})
+        if p.get("occupation"):
+            out.append(f"1 OCCU {p['occupation']}")
+        for n in p.get("notes", []):
+            out += ged_lines(1, "NOTE", n)
+        for sid in p.get("sources", []):
+            out += cite(1, sid)
+        for f in fams:
+            if pid in (f.get("husband"), f.get("wife")):
+                out.append(f"1 FAMS @{f['id']}@")
+        for f in fams:
+            if pid in f.get("children", []):
+                out.append(f"1 FAMC @{f['id']}@")
+
+    for f in fams:
+        out.append(f"0 @{f['id']}@ FAM")
+        if f.get("husband"):
+            out.append(f"1 HUSB @{f['husband']}@")
+        if f.get("wife"):
+            out.append(f"1 WIFE @{f['wife']}@")
+        for c in f.get("children", []):
+            out.append(f"1 CHIL @{c}@")
+        m = f.get("marriage")
+        if m:
+            out += event("MARR", m)
+
+    for s in d["sources"]:
+        out.append(f"0 @{s['id']}@ SOUR")
+        out += ged_lines(1, "TITL", s["title"])
+        note = []
+        if s.get("url"):
+            note.append(s["url"])
+        if s.get("image_no"):
+            note.append(f"FamilySearch, зображення {s['image_no']}")
+        if s.get("transcription"):
+            note.append(f"Розшифровка: {s['transcription']}")
+        if s.get("note"):
+            note.append(s["note"])
+        if note:
+            out += ged_lines(1, "NOTE", "\n".join(note))
+        for img in s.get("images", []):
+            out.append("1 OBJE")
+            out.append(f"2 FILE ../{img}")   # шлях від output/ до кореня проєкту
+            out.append(f"3 FORM {os.path.splitext(img)[1].lstrip('.').lower() or 'png'}")
+
+    out.append("0 TRLR")
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- html
+def build_html(d):
+    template_path = os.path.join(TEMPLATES, "tree.html")
+    with open(template_path, encoding="utf-8") as fh:
+        tpl = fh.read()
+    import datetime
+    d = dict(d); d["project"] = dict(d["project"])
+    d["project"]["updated"] = datetime.date.fromtimestamp(os.path.getmtime(DATA)).isoformat()
+    payload = json.dumps(d, ensure_ascii=False).replace("</", "<\\/")
+    return tpl.replace("/*__DATA__*/null", payload).replace("__TITLE__", d["project"].get("title", "Родовід"))
+
+
+def validate(d):
+    ids = {p["id"] for p in d["people"]}
+    sids = {s["id"] for s in d["sources"]}
+    problems = []
+    for f in d["families"]:
+        for k in ("husband", "wife"):
+            if f.get(k) and f[k] not in ids:
+                problems.append(f"{f['id']}: невідома особа {f[k]}")
+        for c in f.get("children", []):
+            if c not in ids:
+                problems.append(f"{f['id']}: невідома дитина {c}")
+    for p in d["people"]:
+        refs = list(p.get("sources", []))
+        for k in ("birth", "death"):
+            refs += (p.get(k) or {}).get("sources", [])
+        for r in refs:
+            if r not in sids:
+                problems.append(f"{p['id']}: невідоме джерело {r}")
+    # повторні ID
+    for coll in ("people", "families", "sources"):
+        seen = set()
+        for x in d[coll]:
+            if x["id"] in seen:
+                problems.append(f"{x['id']}: повторний ID у {coll}")
+            seen.add(x["id"])
+    # джерело: kind archive | index | monument | photo | family
+    KINDS = ("archive", "index", "monument", "photo", "family")
+    for s in d["sources"]:
+        if s.get("kind") not in KINDS:
+            problems.append(f"{s['id']}: невідомий kind {s.get('kind')!r} ({' / '.join(KINDS)})")
+    # ймовірні зв'язки живуть лише в families[].child_links
+    for p in d["people"]:
+        if "probable" in p:
+            problems.append(f"{p['id']}: поле probable в особі застаріле — перенеси в child_links родини батьків")
+    for f in d["families"]:
+        if "probable" in f:
+            problems.append(f"{f['id']}: поле probable в родині не показується — познач кожну дитину в child_links")
+        for c, l in (f.get("child_links") or {}).items():
+            if c not in f.get("children", []):
+                problems.append(f"{f['id']}: child_links для {c}, якого немає серед дітей")
+            if l.get("probable") not in (False, True, "both", "father", "mother"):
+                problems.append(f"{f['id']}/{c}: probable має бути both / father / mother / false")
+    # пряма лінія: «імовірно» в примітках дитини без рішення щодо зв'язку з батьками
+    import re
+    rx = re.compile(r"імовірн|ймовірн|ототож|не доведено", re.I)
+    pf = {c: f for f in d["families"] for c in f.get("children", [])}
+    P = {p["id"]: p for p in d["people"]}
+    anc, st = set(), [d["project"].get("root")]
+    while st:
+        x = st.pop()
+        if not x or x in anc:
+            continue
+        anc.add(x)
+        f = pf.get(x)
+        if f:
+            st += [f.get("husband"), f.get("wife")]
+    for c in sorted(anc - {d["project"].get("root")}, key=lambda i: int(i[1:])):
+        f = pf.get(c)
+        if f and c in P and rx.search(" ".join(P[c].get("notes", []))) and c not in (f.get("child_links") or {}):
+            problems.append(f"{c}: у примітках «імовірно/ототожнення», а зв'язок із батьками ({f['id']}) не оцінено — child_links: probable або false з поясненням")
+    for s in d["sources"]:
+        for img in s.get("images", []):
+            if not os.path.exists(os.path.join(BASE, img)):
+                problems.append(f"{s['id']}: немає файлу {img}")
+    return problems
+
+
+def main():
+    with open(DATA, encoding="utf-8") as fh:
+        d = json.load(fh)
+    problems = validate(d)
+    for pr in problems:
+        print("УВАГА:", pr, file=sys.stderr)
+    os.makedirs(OUT_DIR, exist_ok=True)
+    with open(OUT_GED, "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write(build_gedcom(d))
+    with open(OUT_HTML, "w", encoding="utf-8") as fh:
+        fh.write(build_html(d))
+    from search_tool import write as write_search
+    out_dash = write_search()
+    print(f"Готово: {len(d['people'])} осіб, {len(d['families'])} родин, {len(d['sources'])} джерел.")
+    print(f"  {OUT_HTML}\n  {OUT_GED}\n  {out_dash}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Які книги прочитано</title>
+<meta name="claude:search" content="Реєстр метричних книг родоводу зі станом кожної: прочитано повністю, лише наше село, частково, вибірково чи не читано, і хто читав. Можна шукати за шифром або селом і фільтрувати за станом та доступом. Унизу — список відкритих питань дослідження. Трекер прочитаних архівних книг.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17130f);--ink:light-dark(#221a14,#f1e9df);--dim:light-dark(#66584c,#b8a998);--line:light-dark(#ddd3c8,#3d342b);--band:light-dark(#5b1f2a,#3f151d);
+--s0:light-dark(#1f6b4a,#4cae82);--s1:light-dark(#5f9f3f,#93c56e);--s2:light-dark(#c98a12,#e0aa3e);--s3:light-dark(#b9532a,#e08558);--s4:light-dark(#a39a92,#776d64);--s5:light-dark(#8d7fa8,#a596c4);--s6:light-dark(#d8d0c8,#463e37)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1040px;margin:auto;padding:0 16px}
+header{background:var(--band);color:#fff;padding:28px 0 24px}
+h1{font:600 clamp(30px,6vw,44px)/1.08 Literata,Georgia,serif;margin:0 0 8px}
+header p{margin:0;max-width:66ch;color:#f3dfe0}
+.bar{display:flex;height:22px;margin:22px 0 14px;gap:2px}.bar i{background:var(--c)}
+#states{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#states button{text-align:left;border:1px solid var(--line);background:none;color:inherit;font:inherit;padding:8px 10px;min-height:44px;border-top:5px solid var(--c);cursor:pointer;line-height:1.3}
+#states b{font-size:24px;display:block}#states small{font-size:13.5px;color:var(--dim)}
+#states button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-1px}
+.f{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin:18px 0 8px}
+.f input,.f select{font:16px/1.2 inherit;font-family:inherit;height:44px;width:100%;padding:0 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#n{color:var(--dim);margin:0 0 4px}
+h2{font:600 22px/1.2 Literata,Georgia,serif;margin:28px 0 4px}h2 small{font:400 15px "Source Sans 3",sans-serif;color:var(--dim)}
+details{border-top:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1fr);gap:4px 14px;padding:10px 0;align-items:start}
+summary::-webkit-details-marker{display:none}
+summary span{color:var(--dim)}summary b{font-weight:600}
+.st::before{content:"";display:inline-block;width:11px;height:11px;background:var(--c);margin-right:7px}
+summary .st{color:var(--ink)}
+.p{padding:0 0 14px 12px;border-left:3px solid var(--line);margin-bottom:10px;overflow-wrap:anywhere}.p p{margin:8px 0 0}.p em{color:var(--dim);font-style:normal;display:block;font-size:15px}
+a{color:light-dark(#8a2338,#f0a3ae)}:focus-visible{outline:3px solid var(--s2);outline-offset:2px}
+@media(max-width:620px){.f{grid-template-columns:1fr 1fr}.f input{grid-column:1/-1}#states{grid-template-columns:1fr 1fr}summary{grid-template-columns:minmax(0,1fr) auto}summary .m{grid-column:1/-1;grid-row:2}}
+</style></head><body>
+<header><div class="in"><h1 id="h">Які книги прочитано</h1><p id="sub"></p><p style="margin-top:8px"><a href="#qs" style="color:#fff">Відкриті питання</a> — під переліком книг.</p></div></header>
+<main class="in"><div class="bar" id="bar" aria-hidden="true"></div><div id="states"></div>
+<div class="f"><input id="q" type="search" placeholder="Село або шифр, напр. 1234" aria-label="Пошук"><select id="v" aria-label="Село"></select><select id="acc" aria-label="Доступ"></select></div>
+<p id="n" aria-live="polite"></p><div id="list"></div>
+<section id="qs"></section>
+<p style="color:var(--dim);margin:32px 0">Оновлено {{DATE}} за реєстром книг проєкту. «Не записано» означає, що в реєстрі не вказано, хто читав книгу.</p></main>
+<script>{
+const B=/*DATA*/[];
+const Q=/*QUESTIONS*/[];
+const S=[["повністю","уся книга підряд"],["наше село","наше село прочитано, решту книги ні"],["частково","лише деякі роки чи розділи"],["вибірково","лише окремі записи"],["не читано","ще не відкривали"],["не знайдено","у каталогах книги не виявлено"],["не потрібно","закрито без читання"]];
+const $=i=>document.getElementById(i),e=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";"),col=s=>`--c:var(--s${S.findIndex(x=>x[0]===s)})`;
+const cnt=s=>B.filter(b=>b.st===s).length,yr=(a,b)=>a===b?a:a+"–"+b;
+let pick="";
+const done=cnt("повністю")+cnt("наше село");
+const all=B.length-cnt("не знайдено");
+$("h").textContent=`Завершено ${done} книг із ${all}`;
+$("sub").textContent=`Ще ${cnt("частково")+cnt("вибірково")} розпочато, ${cnt("не читано")} не читано. Окремо ${cnt("не знайдено")} прогалин: за ці роки книги не знайдено в жодному перевіреному каталозі. Натисніть стан, щоб побачити лише такі книги, або рядок книги, щоб побачити роки й нотатки.`;
+$("bar").innerHTML=S.map(([s])=>`<i style="${col(s)};flex:${cnt(s)}"></i>`).join("");
+$("states").innerHTML=S.map(([s,d])=>`<button type="button" aria-pressed="false" data-s="${s}" style="${col(s)}"><b>${cnt(s)}</b>${s}<br><small>${d}</small></button>`).join("");
+const opts=(id,all,xs)=>$(id).innerHTML=`<option value="">${all}</option>`+xs.map(x=>`<option>${e(x)}</option>`).join("");
+const V=[...new Set(B.flatMap(b=>b.vs))].sort((a,b)=>a.localeCompare(b,"uk"));
+opts("v","Усі села",V);opts("acc","Будь-який доступ",[...new Set(B.map(b=>b.acc))]);
+const row=b=>`<details><summary><b>${e(b.code)}</b><span class="m">${e([...new Set(b.parts.map(p=>p.t))].join(", "))}, ${e(yr(b.a,b.b))}</span><span class="st" style="${col(b.st)}">${b.st}${b.who?`<br><span>${e(b.who)}</span>`:""}</span></summary><div class="p">${b.url?`<a href="${e(b.url)}">Відкрити книгу</a> · `:""}${e(b.rite)} · доступ: ${e(b.acc)}${b.parts.map(p=>`<p><span class="st" style="${col(p.st)}"></span><b>${e(p.v)}, ${e(p.t)}, ${e(yr(p.a,p.b))}</b>: ${p.st}${p.seen?`<em>Прочитано: ${e(p.seen)}</em>`:""}${p.note?`<em>${e(p.note)}</em>`:""}</p>`).join("")}</div></details>`;
+$("qs").innerHTML=`<h2>Відкриті питання <small>${Q.length}</small></h2>`+["відкрите","відкладено","онлайн вичерпано"].flatMap(s=>Q.filter(q=>q["стан"]===s)).map(q=>`<details><summary><b>${e(q["питання"])}</b><span class="m">${e(q["лінія"])}</span><span>${e(q["стан"])}</span></summary><div class="p"><p><b>Відомо:</b> ${e(q["що_відомо"])}</p><p><b>Перевірено:</b> ${e(q["що_перевірено"])}</p><p><b>Що вирішить:</b> ${e(q["що_вирішить"])}</p></div></details>`).join("");
+let L=[];
+function draw(){const q=$("q").value.trim().toLowerCase(),v=$("v").value,a=$("acc").value;
+L=B.filter(b=>(!pick||b.st===pick)&&(!v||b.vs.includes(v))&&(!a||b.acc===a)&&(!q||(b.code+" "+b.vs.join(" ")).toLowerCase().includes(q)));
+$("n").textContent=`Показано книг: ${L.length}`;
+$("list").innerHTML=(v?[v]:V).map(x=>{const l=L.filter(b=>v?b.vs.includes(v):b.vs[0]===x).sort((m,n)=>m.a-n.a);return l.length?`<section><h2>${e(x)} <small>завершено ${l.filter(b=>b.st==="повністю"||b.st==="наше село").length} з ${l.filter(b=>b.st!=="не знайдено").length}</small></h2>${l.map(row).join("")}</section>`:""}).join("")||"<p>Таких книг немає. Змініть фільтр або пошук.</p>";
+document.querySelectorAll("#states button").forEach(k=>k.setAttribute("aria-pressed",k.dataset.s===pick))}
+$("states").addEventListener("click",ev=>{const k=ev.target.closest("button");if(k){pick=pick===k.dataset.s?"":k.dataset.s;draw()}});
+for(const i of["q","v","acc"])$(i).addEventListener("input",draw);
+addEventListener("claude:export",ev=>ev.detail.setRows("#list",L.map(b=>({"Книга":b.code,"Село":b.vs.join(", "),"Роки":yr(b.a,b.b),"Стан":b.st,"Хто читав":b.who,"Доступ":b.acc,"Посилання":b.url,"Прочитано":b.parts.map(p=>p.t+": "+(p.seen||p.st)).join(" | ")}))));
+draw();
+}</script></body></html>

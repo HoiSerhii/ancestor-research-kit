@@ -1,0 +1,17 @@
+# Резервні копії бази: історію веде git
+data/tree.backup-*.json
+
+# Результат збірки: перезбирається командою python tools/build.py
+output/
+
+# Службові файли
+__pycache__/
+*.pyc
+*.tmp
+*.opt.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Скани справ для перегляду: великі, видаляються після закриття завдання
+sources/scans/

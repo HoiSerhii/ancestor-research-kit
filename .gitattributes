@@ -1,0 +1,6 @@
+# Великі медіафайли інтерв'ю (коли з'являться) — через Git LFS
+sources/interviews/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
+sources/interviews/**/*.m4a filter=lfs diff=lfs merge=lfs -text
+sources/interviews/**/*.wav filter=lfs diff=lfs merge=lfs -text
+sources/interviews/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+sources/interviews/**/*.mov filter=lfs diff=lfs merge=lfs -text

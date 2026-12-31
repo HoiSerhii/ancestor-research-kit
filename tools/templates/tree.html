@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ — родовід</title>
+<style>
+:root {
+  --bg: #f4efe4;
+  --paper: #fbf8f1;
+  --ink: #2b2620;
+  --muted: #7a6f60;
+  --line: #c9bca4;
+  --accent: #8a3b20;
+  --male: #3f5f7a;
+  --female: #8a4a5e;
+  --chip: #ebe3d2;
+  --ok: #3d7a4a;
+  --shadow: 0 1px 2px rgba(60,45,20,.08), 0 4px 14px rgba(60,45,20,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1a17; --paper: #26231f; --ink: #ece4d6; --muted: #a59a88;
+    --line: #4d463c; --accent: #d98a62; --male: #8fb2cf; --female: #d796aa; --chip: #322e28; --ok: #7cc28a;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1c1a17; --paper: #26231f; --ink: #ece4d6; --muted: #a59a88;
+  --line: #4d463c; --accent: #d98a62; --male: #8fb2cf; --female: #d796aa; --chip: #322e28; --ok: #7cc28a;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+}
+header {
+  padding: 28px 24px 8px; max-width: none; margin: 0 auto;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px;
+}
+h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: .01em; }
+.sub { color: var(--muted); font-size: 14px; }
+.layout {
+  max-width: none; margin: 0 auto; padding: 8px 24px 40px;
+  display: block;
+}
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0,1fr); padding: 8px 16px 32px; } header { padding: 20px 16px 4px; } }
+
+.chart-wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
+.chart { position: relative; display: grid; column-gap: 34px; row-gap: 8px; padding: 22px; min-width: max-content; }
+.chart svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.chart svg path { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.gen-label { font: 600 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); align-self: end; padding-bottom: 2px; }
+
+.card {
+  align-self: center; width: 188px; text-align: left; cursor: pointer;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--muted);
+  border-radius: 8px; padding: 8px 11px; font: inherit; position: relative; z-index: 1;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.card:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card.M { border-left-color: var(--male); }
+.card.F { border-left-color: var(--female); }
+.card.sel { box-shadow: 0 0 0 2px var(--accent); }
+.card .lt { font: italic 12px/1.3 system-ui, sans-serif; color: var(--muted); margin-top: 1px; }
+.card .nm { padding-right: 34px; font-size: 15px; font-weight: 600; line-height: 1.25; }
+.card .pt { font-size: 13px; color: var(--muted); }
+.card .dt { font: 12px/1.4 system-ui, sans-serif; color: var(--muted); margin-top: 3px; }
+.card .src-unused { position: absolute; top: 6px; right: 8px; font: 600 10px/1 system-ui, sans-serif; color: var(--muted); }
+.card.unknown { cursor: default; border-style: dashed; border-left-width: 1px; background: transparent; color: var(--muted); font-style: italic; }
+.card.unknown:hover { transform: none; box-shadow: none; }
+.q { color: var(--accent); }
+
+aside.panel {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 40px rgba(40,30,15,.25);
+  padding: 20px 22px; position: fixed; top: 16px; left: 16px; bottom: 16px; width: 400px; overflow: auto; z-index: 20;
+  transform: translateX(calc(-100% - 32px)); transition: transform .2s ease;
+}
+aside.panel.open { transform: none; }
+@media (max-width: 700px) { aside.panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 72vh; border-radius: 14px 14px 0 0; transform: translateY(105%); } aside.panel.open { transform: none; } }
+.closebtn { position: sticky; top: 0; float: right; margin: -6px -8px 0 8px; font: 20px/1 system-ui, sans-serif; background: var(--chip); color: var(--ink); border: 1px solid var(--line); border-radius: 50%; width: 30px; height: 30px; cursor: pointer; }
+.panel h2 { margin: 0 0 2px; font-size: 22px; line-height: 1.2; }
+.panel .latin { color: var(--muted); font-style: italic; margin-bottom: 12px; }
+.panel h3 { font: 600 11px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+.facts dt { color: var(--muted); font-size: 14px; }
+.facts dd { margin: 0; }
+.notes { margin: 0; padding-left: 18px; }
+.notes li { margin-bottom: 6px; }
+.rel a, .link { color: var(--accent); text-decoration: none; cursor: pointer; border-bottom: 1px solid transparent; }
+.rel a:hover, .link:hover { border-bottom-color: currentColor; }
+.srcitem { border-top: 1px solid var(--line); padding: 10px 0; }
+.srcitem:first-of-type { border-top: 0; }
+.srcitem .t { font-size: 14px; margin-bottom: 6px; }
+.thumbs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.thumbs img { height: 54px; max-width: 100%; border: 1px solid var(--line); border-radius: 4px; cursor: zoom-in; background: #fff; object-fit: cover; }
+.links { font: 13px system-ui, sans-serif; display: flex; gap: 14px; flex-wrap: wrap; }
+.srcgroup { font: 600 12px/1.3 system-ui, sans-serif; color: var(--ink); margin: 14px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.srcgroup:first-of-type { margin-top: 4px; }
+.srcgroup + .srcitem { border-top: 0; }
+.srcgroup .n { color: var(--muted); font-weight: 400; }
+.srcrole { font: 600 12px/1.3 system-ui, sans-serif; color: var(--accent); margin-bottom: 3px; }
+.srcrole .y { color: var(--muted); font-weight: 400; }
+.srcmiss { font: 13px/1.4 system-ui, sans-serif; color: var(--muted); padding: 6px 0; border-top: 1px dashed var(--line); }
+.srcmiss b { font-weight: 600; }
+.srcfold summary { font: 13px system-ui, sans-serif; color: var(--accent); cursor: pointer; padding: 6px 0; }
+
+.allsrc { max-width: none; margin: 0 auto; padding: 0 24px 48px; }
+@media (max-width: 960px) { .allsrc { padding: 0 16px 32px; } }
+.allsrc h2 { font-size: 20px; margin: 0 0 10px; }
+.allsrc .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.allsrc .srcitem { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+
+.lightbox { position: fixed; inset: 0; background: rgba(15,12,8,.88); display: none; align-items: center; justify-content: center; z-index: 50; cursor: zoom-out; padding: 16px; }
+.lightbox.on { display: flex; }
+.lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 4px; }
+.themebtn { margin-left: auto; font: 13px system-ui, sans-serif; background: var(--chip); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.card .mark { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; }
+.card.doc .mark, .m.doc { background: var(--ok); }
+.card.oral .mark, .m.oral { border: 1.5px solid var(--muted); background: transparent; }
+.card.idx .mark, .m.idx { border: 1.5px solid var(--ok); background: transparent; }
+.card.mon .mark, .m.mon { border: 1.5px solid var(--accent); background: transparent; }
+.legend { font: 13px system-ui, sans-serif; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.legend .m { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 8px; }
+.rootlbl { font: 13px system-ui, sans-serif; color: var(--muted); margin-left: auto; }
+.stats { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; }
+.stats b { color: var(--ink); font-weight: 600; }
+.stats .upd { grid-column: 1 / -1; font-size: 13px; }
+.combo { position: relative; display: inline-block; }
+.combo input { font: 14px system-ui, sans-serif; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; width: 280px; max-width: calc(100vw - 32px); }
+.combo input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rootlist { position: absolute; top: calc(100% + 4px); right: 0; width: 380px; max-width: calc(100vw - 32px); max-height: 60vh; overflow: auto; z-index: 30; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 40px rgba(40,30,15,.25); }
+.rootlist[hidden] { display: none; }
+.rootlist .opt { display: block; padding: 6px 10px; cursor: pointer; font: 14px/1.35 system-ui, sans-serif; border-bottom: 1px solid var(--line); }
+.rootlist .opt.act { background: var(--chip); }
+.rootlist .opt small { display: block; font-size: 12px; color: var(--muted); }
+.rootlist .opt .anc { color: var(--accent); }
+.rootlist .msg { display: block; padding: 7px 10px; font-size: 12px; color: var(--muted); }
+@media (max-width: 960px) { .rootlbl { margin-left: 0; } .rootlist { right: auto; left: 0; } }
+@media (max-width: 500px) { .rootlbl > label { display: block; margin-bottom: 3px; } }
+.themebtn { margin-left: 0 !important; }
+.basis { display: inline-block; font: 12px system-ui, sans-serif; padding: 2px 8px; border-radius: 10px; margin-bottom: 10px; }
+.basis.doc { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.basis.oral { background: var(--chip); color: var(--muted); }
+.basis.mon { background: var(--chip); color: var(--accent); }
+.basis.idx { background: var(--chip); color: var(--ok); }
+.probnote { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.probnote.dep { margin: 4px 0 10px; }
+.rootbtn { display: block; font: 13px system-ui, sans-serif; background: var(--chip); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; margin-bottom: 6px; }
+.link.pdf { font: 13px system-ui, sans-serif; }
+.cell { align-self: center; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 1; }
+.mini { width: 188px; text-align: left; cursor: pointer; font: 12px/1.35 system-ui, sans-serif; color: var(--ink);
+  background: transparent; border: 1px dashed var(--line); border-left: 3px solid var(--muted); border-radius: 6px; padding: 3px 8px; }
+.mini.M { border-left-color: var(--male); } .mini.F { border-left-color: var(--female); }
+.mini:hover { background: var(--bg); }
+.mini.sel { box-shadow: 0 0 0 2px var(--accent); }
+.mini .rel { color: var(--muted); font-size: 11px; }
+.mini .yr { color: var(--muted); }
+.sidelbl { font: 13px system-ui, sans-serif; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.zoombar { display: flex; gap: 6px; align-items: center; margin: 0 0 8px; position: sticky; top: 0; z-index: 15; background: var(--bg, inherit); padding: 6px 0; flex-wrap: wrap; font: 13px system-ui, sans-serif; color: var(--muted); }
+.zoombar button { font: 13px system-ui, sans-serif; background: var(--chip); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; min-width: 32px; }
+.zoombar button.on { box-shadow: 0 0 0 2px var(--accent); }
+.zoombar .zl { min-width: 44px; text-align: center; }
+.zoombar .hint { margin-left: 8px; }
+.card.prob { border-style: dashed; }
+.legend .m.prob { border: 1.5px dashed var(--muted); border-radius: 3px; }
+/* предки за непевним зв'язком: блідіше, доки зв'язок не доведено */
+.card.dim { background: transparent; color: var(--muted); }
+.card.dim .nm { font-weight: 500; }
+.card.dim .lt, .card.dim .pt, .card.dim .dt { opacity: .8; }
+.card.dim .mark { opacity: .5; }
+.card.dim.M { border-left-color: color-mix(in srgb, var(--male) 40%, transparent); }
+.card.dim.F { border-left-color: color-mix(in srgb, var(--female) 40%, transparent); }
+.cell.dim .mini { opacity: .7; }
+.chart svg path.dim { opacity: .55; }
+.legend .m.dim { width: auto; height: auto; border-radius: 3px; border: 1px solid var(--line); padding: 0 5px; font: 500 11px/1.4 system-ui, sans-serif; opacity: .75; }
+.basis.prob { background: var(--chip); color: var(--accent); margin-left: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="sub stats" id="sub"></div>
+  <div class="rootlbl"><label for="rootq">Предки для:</label>
+    <span class="combo"><input id="rootq" type="text" role="combobox" aria-expanded="false" aria-controls="rootlist" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Ім'я, прізвище, село, рік"><span class="rootlist" id="rootlist" role="listbox" hidden></span></span></div>
+  <label class="sidelbl"><input type="checkbox" id="sidechk"> Бічні лінії</label>
+  <span class="legend"><i class="m prob"></i> ймовірно <i class="m dim" title="Предки за ймовірним зв'язком: стануть звичайними, коли його доведемо">Аб</i> залежить від імовірного <i class="m doc"></i> є документ <i class="m idx"></i> за покажчиком <i class="m oral"></i> зі слів</span>
+  <button class="themebtn" id="themebtn" type="button">Тема</button>
+</header>
+
+<div class="layout">
+  <div class="zoombar">
+    <button type="button" id="zout" title="Зменшити">−</button>
+    <span class="zl" id="zlabel">100%</span>
+    <button type="button" id="zin" title="Збільшити">+</button>
+    <button type="button" id="zfitw">По ширині</button>
+    <button type="button" id="zfit">Все дерево</button>
+    <button type="button" id="z100">100%</button>
+    <button type="button" id="zhome" hidden>← Корінь</button>
+    <span class="hint">Ctrl + коліщатко над деревом — масштаб</span>
+  </div>
+  <div class="chart-wrap"><div class="chart" id="chart"></div></div>
+  <aside class="panel" id="panel"></aside>
+</div>
+
+<section class="allsrc">
+  <h2>Усі джерела</h2>
+  <div class="grid" id="allsrc"></div>
+</section>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const P = Object.fromEntries(DATA.people.map(p => [p.id, p]));
+const S = Object.fromEntries(DATA.sources.map(s => [s.id, s]));
+const FAMS = DATA.families;
+const PLACES = DATA.places || {};
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const q = s => esc(s).replace(/\?/g, '<span class="q">?</span>');
+
+function fmtDate(s) {
+  if (!s) return "";
+  let pre = "";
+  if (s[0] === "~") { pre = "бл. "; s = s.slice(1); }
+  else if (s[0] === "<") { pre = "до "; s = s.slice(1); }
+  else if (s[0] === ">") { pre = "після "; s = s.slice(1); }
+  const m = s.match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/);
+  if (!m) return pre + s;
+  const [, y, mo, d] = m;
+  return pre + [d, mo, y].filter(Boolean).join(".");
+}
+function year(s) { if (!s) return ""; const m = s.match(/\d{4}/); return m ? (s[0] === "~" ? "бл. " : "") + m[0] : ""; }
+
+function parentFam(id) { return FAMS.find(f => (f.children || []).includes(id)); }
+function spouseFams(id) { return FAMS.filter(f => f.husband === id || f.wife === id); }
+// зведені брати й сестри: діти інших шлюбів батька чи матері
+function halfSibs(id) {
+  const pf = parentFam(id), out = [];
+  if (!pf) return out;
+  [["husband", "по батькові"], ["wife", "по матері"]].forEach(([k, via]) => {
+    const par = pf[k];
+    if (!par) return;
+    spouseFams(par).filter(f => f !== pf).forEach(f => (f.children || []).forEach(c => {
+      if (c !== id && P[c] && !out.some(o => o.id === c)) out.push({ id: c, via });
+    }));
+  });
+  return out;
+}
+function sn(p) { return p.surname ? p.surname + (p.alias_surname ? " (" + p.alias_surname + ")" : "") : ""; }
+function fullName(p) { return [sn(p), p.given, p.patronymic].filter(Boolean).join(" ") || "?"; }
+function allSources(p) {
+  const set = new Set([...(p.birth?.sources || []), ...(p.death?.sources || []), ...(p.sources || [])]);
+  spouseFams(p.id).forEach(f => (f.marriage?.sources || []).forEach(x => set.add(x)));
+  return [...set].filter(x => S[x]);
+}
+
+// ---------- pedigree
+let ROOT = DATA.project.root;
+let SHOW_SIDE = false;
+try { SHOW_SIDE = localStorage.getItem("side") === "1"; } catch (e) {}
+const MAXGEN = 20;
+const GEN_NAMES = ["", "батьки", "діди й баби", "прадіди", "прапрадіди", "5-те покоління", "6-те покоління", "7-ме покоління", "8-ме покоління", "9-те покоління", "10-те покоління", "11-те покоління", "12-те покоління"];
+const chart = document.getElementById("chart");
+const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+let cardEls = [], links = [];
+
+function isDocumented(p) { return allSources(p).some(x => S[x].kind === "archive"); }
+function basisOf(p) { const k = allSources(p).map(x => S[x].kind); return k.includes("archive") ? "doc" : k.includes("index") ? "idx" : k.includes("monument") ? "mon" : "oral"; }
+const BASIS_TXT = { doc: "Є архівний документ", idx: "Лише за покажчиком (без скану оригіналу)", mon: "Лише за надгробком (без архівного запису)", oral: "Лише зі слів родини" };
+// джерела поза метриками: зі слів родини, надгробки, фото
+const NONREC = new Set(["family", "monument", "photo"]);
+const KIND_BADGE = { index: "покажчик", monument: "надгробок", photo: "фото" };
+// ймовірний зв'язок дитини з батьками: families[].child_links[child].probable = "both" | "father" | "mother"
+function linkInfo(childId) {
+  const f = parentFam(childId); const l = f?.child_links?.[childId];
+  if (!l || !l.probable) return null;
+  const pr = l.probable === true ? "both" : l.probable;
+  return { father: pr === "both" || pr === "father", mother: pr === "both" || pr === "mother", note: l.note || "" };
+}
+function isProbParent(childId, parentId) {
+  const li = linkInfo(childId); if (!li) return false;
+  const f = parentFam(childId);
+  return (f.husband === parentId && li.father) || (f.wife === parentId && li.mother);
+}
+
+// від яких непевних зв'язків на шляху від кореня залежить предок: [{child, parent}], [] — шлях без них.
+// Якщо предок є в дереві кілька разів, лишаємо шлях із найменшою кількістю непевних зв'язків.
+const DEPS = new Map();
+function depName(id) { const p = P[id]; return [p.given, sn(p)].filter(Boolean).join(" ") || "?"; }
+function depLine(l, name) {
+  const role = parentFam(l.child).wife === l.parent ? "мати" : "батько";
+  return `${name(l.parent)} — ${role}, ${name(l.child)} — ${P[l.child].sex === "F" ? "дочка" : "син"}`;
+}
+function depText(deps) {
+  return (deps.length > 1 ? "Предок, якщо підтвердяться зв'язки: " : "Предок, якщо підтвердиться зв'язок: ") + deps.map(l => depLine(l, depName)).join("; ");
+}
+function depHTML(id) {
+  const deps = DEPS.get(id);
+  if (!deps?.length) return "";
+  return `<div class="probnote dep rel">${deps.length > 1 ? "Предок, якщо підтвердяться зв'язки:" : "Предок, якщо підтвердиться зв'язок:"}<br>${deps.map(l => depLine(l, personLink)).join("<br>")}</div>`;
+}
+
+// дерево предків: вузол {id, g, parents[], leaves}
+function buildNode(id, g) {
+  const node = { id, g, parents: [] };
+  const f = g < MAXGEN ? parentFam(id) : null;
+  if (f) {
+    if (f.husband) node.parents.push(buildNode(f.husband, g + 1));
+    if (f.wife) node.parents.push(buildNode(f.wife, g + 1));
+  }
+  node.leaves = node.parents.length ? node.parents.reduce((a, n) => a + n.leaves, 0) : 1;
+  return node;
+}
+function maxGen(n) { return Math.max(n.g, ...n.parents.map(maxGen)); }
+
+function render() {
+  chart.innerHTML = ""; chart.appendChild(svg); cardEls = []; links = []; DEPS.clear();
+  const tree = buildNode(ROOT, 0);
+  const depth = maxGen(tree);
+  chart.style.gridTemplateColumns = `repeat(${depth + 1}, auto)`;
+  chart.style.gridTemplateRows = `auto repeat(${tree.leaves}, minmax(30px, auto))`;
+  for (let g = 0; g <= depth; g++) {
+    const l = document.createElement("div");
+    l.className = "gen-label"; l.style.gridColumn = g + 1; l.style.gridRow = 1;
+    l.textContent = g === 0 ? "" : (GEN_NAMES[g] || `${g}-те покоління`);
+    chart.appendChild(l);
+  }
+  function cardHTML(p) {
+    const b = p.birth?.date ? fmtDate(p.birth.date) : "";
+    const d = p.death?.date ? fmtDate(p.death.date) : "";
+    const life = d ? `${b || "?"} – ${d}` : b;
+    const pl = p.birth?.place || p.death?.place || "";
+    return `<span class="mark" title="${BASIS_TXT[basisOf(p)].toLowerCase()}"></span>
+      <div class="nm">${q(p.given)} ${q(sn(p)) || '<span class="q">?</span>'}</div>
+      ${p.patronymic ? `<div class="pt">${q(p.patronymic)}</div>` : ""}
+      ${p.latin ? `<div class="lt" title="як записано в метриці">${q(p.latin)}</div>` : ""}
+      <div class="dt">${life}${pl ? (life ? "<br>" : "") + esc(pl) : ""}</div>`;
+  }
+  function lifeShort(p) {
+    const b = year(p.birth?.date), d = year(p.death?.date);
+    return d ? `${b || "?"}–${d}` : b;
+  }
+  function sideOf(id, treeParents) {
+    const out = [];
+    const pf = parentFam(id);
+    if (pf) (pf.children || []).filter(c => c !== id && P[c]).forEach(c =>
+      out.push({ id: c, label: P[c].sex === "F" ? "сестра" : "брат" }));
+    halfSibs(id).forEach(h =>
+      out.push({ id: h.id, label: (P[h.id].sex === "F" ? "сестра" : "брат") + " " + h.via }));
+    const inTree = new Set(treeParents);
+    spouseFams(id).forEach(f => {
+      const sp = f.husband === id ? f.wife : f.husband;
+      if (sp && P[sp] && !inTree.has(sp)) out.push({ id: sp, label: "інший шлюб" });
+    });
+    return out;
+  }
+  function place(n, row, childEl, childId, childDeps = []) {
+    const p = P[n.id];
+    const weak = !!childId && isProbParent(childId, n.id);   // сам непевний зв'язок — пунктир
+    const dim = childDeps.length > 0;                        // непевний зв'язок ближче до кореня — блідіше
+    const deps = weak ? [...childDeps, { child: childId, parent: n.id }] : childDeps;
+    if (!DEPS.has(n.id) || deps.length < DEPS.get(n.id).length) DEPS.set(n.id, deps);
+    const cell = document.createElement("div");
+    cell.className = dim ? "cell dim" : "cell";
+    cell.style.gridColumn = n.g + 1;
+    cell.style.gridRow = `${row + 2} / span ${n.leaves}`;
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = `card ${p.sex || ""} ${basisOf(p)}${weak ? " prob" : ""}${dim ? " dim" : ""}`;
+    if (deps.length) el.title = depText(deps);
+    el.dataset.id = n.id;
+    el.innerHTML = cardHTML(p);
+    el.addEventListener("click", () => select(n.id));
+    cell.appendChild(el);
+    if (SHOW_SIDE) {
+      // інший з батьків дитини в дереві не вважається «іншим шлюбом»
+      const otherParent = childId ? [parentFam(childId)?.husband, parentFam(childId)?.wife] : [];
+      const side = sideOf(n.id, otherParent);
+      side.sort((a, b) => (P[a.id].birth?.date || "9").replace(/^[~<>]/, "").localeCompare((P[b.id].birth?.date || "9").replace(/^[~<>]/, "")));
+      side.forEach(s => {
+        const sp = P[s.id];
+        const m = document.createElement("button");
+        m.type = "button";
+        m.className = `mini ${sp.sex || ""} ${basisOf(sp)}`;
+        m.dataset.id = s.id;
+        m.innerHTML = `<span class="rel">${s.label}</span> ${q(sp.given)}${sp.surname && sp.surname !== p.surname ? " " + q(sn(sp)) : ""} <span class="yr">${lifeShort(sp)}</span>`;
+        m.addEventListener("click", () => select(s.id));
+        cell.appendChild(m);
+      });
+    }
+    chart.appendChild(cell);
+    cardEls.push(el);
+    if (childEl) links.push([childEl, el, dim]);
+    let r = row;
+    n.parents.forEach(pn => { place(pn, r, el, n.id, deps); r += pn.leaves; });
+  }
+  place(tree, 0, null);
+  requestAnimationFrame(() => { if (FIT) fitZoom(FIT); else applyZoom(); });
+  showStats(); showRootName();
+  const zh = document.getElementById("zhome"); zh.hidden = ROOT === DATA.project.root; zh.textContent = "← " + (P[DATA.project.root]?.given || "Корінь");
+}
+function drawLines() {
+  const base = chart.getBoundingClientRect();
+  const k = base.width / (chart.offsetWidth || base.width) || 1;
+  svg.innerHTML = links.map(([c, p, dim]) => {
+    const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
+    const x1 = (a.right - base.left) / k, y1 = (a.top + a.height / 2 - base.top) / k;
+    const x2 = (b.left - base.left) / k, y2 = (b.top + b.height / 2 - base.top) / k;
+    const mx = (x1 + x2) / 2;
+    return `<path${dim ? ' class="dim"' : ""} d="M${x1},${y1} H${mx} V${y2} H${x2}"/>`;
+  }).join("");
+}
+new ResizeObserver(drawLines).observe(chart);
+window.addEventListener("load", drawLines);
+
+// ---------- масштаб
+let Z = 1, FIT = "w";
+const wrap = document.querySelector(".chart-wrap");
+function applyZoom() {
+  chart.style.zoom = Z;
+  document.getElementById("zlabel").textContent = Math.round(Z * 100) + "%";
+  document.getElementById("zfitw").classList.toggle("on", FIT === "w");
+  document.getElementById("zfit").classList.toggle("on", FIT === "all");
+  drawLines();
+}
+function naturalSize() {
+  const prev = chart.style.zoom; chart.style.zoom = 1;
+  const w = chart.scrollWidth, h = chart.scrollHeight;
+  chart.style.zoom = prev; return [w, h];
+}
+function fitZoom(mode) {
+  FIT = mode;
+  const [w, h] = naturalSize();
+  let z = (wrap.clientWidth - 4) / w;
+  if (mode === "all") { const zb = document.querySelector(".zoombar"); const gap = zb.offsetHeight + 8; z = Math.min(z, (window.innerHeight - gap - 20) / h); }
+  Z = Math.max(0.2, Math.min(1, z));
+  applyZoom();
+}
+function setZoom(z) { FIT = null; Z = Math.max(0.2, Math.min(2, z)); applyZoom(); }
+document.getElementById("zin").addEventListener("click", () => setZoom(Z * 1.15));
+document.getElementById("zout").addEventListener("click", () => setZoom(Z / 1.15));
+document.getElementById("zhome").addEventListener("click", () => setRoot(DATA.project.root));
+document.getElementById("z100").addEventListener("click", () => setZoom(1));
+document.getElementById("zfitw").addEventListener("click", () => fitZoom("w"));
+function showBar() { const zb = document.querySelector(".zoombar"); window.scrollTo({ top: Math.max(0, wrap.getBoundingClientRect().top + window.scrollY - zb.offsetHeight - 4), behavior: "smooth" }); }
+document.getElementById("zfit").addEventListener("click", () => { fitZoom("all"); showBar(); });
+wrap.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(Z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+window.addEventListener("resize", () => { if (FIT) fitZoom(FIT); });
+function setRoot(id) { ROOT = id; FIT = id === DATA.project.root ? "w" : "all"; render(); select(id, false); closePanel(); try { document.querySelector(".chart-wrap").scrollTo({ left: 0, top: 0 }); } catch (e) {} if (FIT === "all") showBar(); else window.scrollTo({ top: 0, behavior: "smooth" }); }
+
+// ---------- details panel
+function personLink(id) { const p = P[id]; return p ? `<a data-go="${id}">${q(fullName(p))}</a>` : "?"; }
+
+// шляхи в базі — від кореня проєкту, а сторінка лежить в output/
+function relPath(p) { return /^([a-z]+:|\/|\.\.\/)/i.test(p) ? p : "../" + p; }
+
+function srcBlock(sid, role) {
+  const s = S[sid];
+  const thumbs = (s.images || []).map(relPath).map(i => /\.pdf$/i.test(i)
+    ? `<a class="link pdf" href="${esc(i)}" target="_blank">Відкрити PDF</a>`
+    : `<img src="${esc(i)}" alt="" loading="lazy" data-full="${esc(i)}">`).join("");
+  const lk = [];
+  if (s.url) lk.push(`<a class="link" href="${esc(s.url)}" target="_blank" rel="noopener">${/familysearch/i.test(s.url) ? "FamilySearch" : esc(new URL(s.url).hostname.replace(/^www\./, ""))}${s.image_no ? ", зобр. " + esc(s.image_no) : ""}</a>`);
+  if (s.transcription) lk.push(`<a class="link" href="${esc(relPath(s.transcription))}" target="_blank">Розшифровка</a>`);
+  return `<div class="srcitem">${role ? `<div class="srcrole">${role}</div>` : ""}<div class="t">${q(s.title)}${KIND_BADGE[s.kind] ? ` <span class="basis idx">${KIND_BADGE[s.kind]}</span>` : ""}</div>${thumbs ? `<div class="thumbs">${thumbs}</div>` : ""}${lk.length ? `<div class="links">${lk.join("")}</div>` : ""}${s.note ? `<div class="sub">${esc(s.note)}</div>` : ""}</div>`;
+}
+
+// ---------- документи людини, згруповані за роллю
+function evSrc(ev) { return (ev && ev.sources) || []; }
+function srcYear(sid, ev) { const s = S[sid]; const m = String(s?.year || ev?.date || "").match(/\d{4}/); return m ? m[0] : ""; }
+function kin(id, m, f) { return P[id]?.sex === "F" ? f : m; }
+function nm(id) { return esc(P[id]?.given || "?"); }
+function docGroups(p) {
+  const id = p.id, own = [], rel = new Map(), used = new Set(), missing = [];
+  const isArch = x => S[x] && !NONREC.has(S[x].kind);
+  // тип запису — за книгою (шлюбний запис часто прикріплений і до дати народження)
+  const bookType = x => { let b0 = S[x]?.book || (S[x]?.title || "").slice(0, 80); if (/^свідоцтв/i.test(b0)) b0 = (S[x]?.title || "").slice(0, 40); const b = b0.replace(/позашлюбн\S*/gi, "");
+    return /шлюб|вінч|обшук/i.test(b) ? 1 : /помер|смерт/i.test(b) ? 2 : /народж/i.test(b) ? 0 : null; };
+  const addOwn = (sids, role, ord) => sids.filter(x => S[x] && !used.has(x)).forEach(x => {
+    if (NONREC.has(S[x].kind)) return;
+    const bt = bookType(x);
+    if (bt !== ord) return; // інша подія або не метрика (список, перепис) — підхопиться нижче
+    used.add(x); own.push({ sid: x, role, ord, y: srcYear(x) });
+  });
+  const birthYear = parseInt(year(p.birth?.date).replace(/\D/g, "")) || null;
+  const historic = !birthYear || birthYear < 1940;
+  // 1. власні
+  addOwn(evSrc(p.birth), "Народження", 0);
+  spouseFams(id).sort((a, b) => (a.marriage?.date || "9").localeCompare(b.marriage?.date || "9")).forEach(f => {
+    const sp = f.husband === id ? f.wife : f.husband;
+    addOwn(evSrc(f.marriage), "Шлюб" + (sp && P[sp] ? ": " + esc([P[sp].given, sn(P[sp])].filter(Boolean).join(" ")) : ""), 1);
+    if (historic && !evSrc(f.marriage).some(isArch)) missing.push("шлюб" + (sp && P[sp] ? " (" + esc(P[sp].given) + ")" : ""));
+  });
+  addOwn(evSrc(p.death), "Смерть", 2);
+  // документи іншого типу, з яких лише виведено дату події (напр. смерть — зі шлюбу вдівця):
+  // підписуємо подією, до якої прикріплені, і типом запису; власним записом події не вважаємо
+  const BT_NAME = ["запис народження", "запис шлюбу", "запис смерті"];
+  [[evSrc(p.birth), "Народження"], [evSrc(p.death), "Смерть"], [spouseFams(id).flatMap(f => evSrc(f.marriage)), "Шлюб"]]
+    .forEach(([sids, ev]) => sids.forEach(x => {
+      if (!S[x] || used.has(x) || NONREC.has(S[x].kind)) return;
+      const bt = bookType(x);
+      const kind = BT_NAME[bt] || (S[x].book || "інший документ");
+      used.add(x); own.push({ sid: x, role: ev + " — виведено з: " + kind, ord: 3, y: srcYear(x) });
+    }));
+  if (historic && !own.some(o => o.ord === 0)) missing.unshift("народження");
+  if (historic && (p.death || (birthYear && birthYear < 1900)) && !own.some(o => o.ord === 2)) missing.push("смерть");
+  // 2. згадки в записах рідних
+  const ev = (rid, what) => { const q2 = P[rid]; if (!q2) return [];
+    return what === "b" ? evSrc(q2.birth) : what === "d" ? evSrc(q2.death) : spouseFams(rid).flatMap(f => evSrc(f.marriage)); };
+  const relatives = [];
+  const pf = parentFam(id);
+  if (pf) {
+    [pf.husband, pf.wife].filter(Boolean).forEach(r => relatives.push([r, kin(r, "батька", "матері"), "bdm"]));
+    (pf.children || []).filter(c => c !== id).forEach(c => relatives.push([c, kin(c, "брата", "сестри"), "bdm"]));
+  }
+  spouseFams(id).forEach(f => {
+    const sp = f.husband === id ? f.wife : f.husband;
+    if (sp) relatives.push([sp, kin(sp, "чоловіка", "дружини"), "bd"]);
+    (f.children || []).forEach(c => {
+      relatives.push([c, kin(c, "сина", "дочки"), "bdm"]);
+      spouseFams(c).forEach(cf => (cf.children || []).forEach(g => relatives.push([g, kin(g, "онука", "онуки"), "bdm"])));
+    });
+  });
+  const LBL = { b: "Народження", d: "Смерть", m: "Шлюб" };
+  relatives.forEach(([rid, who, kinds]) => [...kinds].forEach(k => ev(rid, k).forEach(x => {
+    if (!S[x] || used.has(x) || NONREC.has(S[x].kind)) return;
+    const bt = bookType(x);
+    if (bt !== null && bt !== { b: 0, m: 1, d: 2 }[k]) return;
+    if (!rel.has(x)) rel.set(x, { sid: x, y: srcYear(x), parts: new Map() });
+    const parts = rel.get(x).parts;
+    const pk = LBL[k] + " " + who;
+    if (!parts.has(pk)) parts.set(pk, []);
+    if (!parts.get(pk).includes(rid)) parts.get(pk).push(rid);
+  })));
+  // лишаємо в «згадках» лише ті записи, що прикріплені до самої людини
+  const mine = new Set(allSources(p));
+  const relList = [...rel.values()].filter(r => mine.has(r.sid));
+  relList.forEach(r => used.add(r.sid));
+  // 3. інше й 4. зі слів родини
+  const other = [], oral = [], memo = [];
+  allSources(p).forEach(x => { if (used.has(x)) return; used.add(x); (S[x].kind === "family" ? oral : S[x].kind === "monument" || S[x].kind === "photo" ? memo : other).push({ sid: x, y: srcYear(x) }); });
+  const byY = (a, b) => (a.y || "9999").localeCompare(b.y || "9999");
+  own.sort((a, b) => a.ord - b.ord || byY(a, b));
+  relList.sort(byY); other.sort(byY); oral.sort(byY); memo.sort(byY);
+  return { own, rel: relList, other, memo, oral, missing };
+}
+function docsHTML(p) {
+  const g = docGroups(p);
+  const yr = y => y ? ` <span class="y">· ${y}</span>` : "";
+  const block = (items, roleFn) => items.map(it => srcBlock(it.sid, roleFn(it))).join("");
+  const head = (t, n) => `<div class="srcgroup">${t} <span class="n">${n}</span></div>`;
+  let h = "";
+  if (g.own.length || g.missing.length) {
+    h += head("Власні документи", g.own.length || "");
+    h += block(g.own, it => it.role + yr(it.y));
+    if (g.missing.length) h += `<div class="srcmiss">Ще не знайдено: <b>${g.missing.join(", ")}</b></div>`;
+  }
+  const relBlocks = block(g.rel, it => [...it.parts].map(([k, ids]) => `${k}: ${ids.map(nm).join(", ")}`).join("; ") + yr(it.y));
+  const FOLD = 6;
+  if (g.rel.length) {
+    h += head("Згадки в документах рідних", g.rel.length);
+    if (g.rel.length > FOLD) {
+      const first = block(g.rel.slice(0, FOLD), it => [...it.parts].map(([k, ids]) => `${k}: ${ids.map(nm).join(", ")}`).join("; ") + yr(it.y));
+      const rest = block(g.rel.slice(FOLD), it => [...it.parts].map(([k, ids]) => `${k}: ${ids.map(nm).join(", ")}`).join("; ") + yr(it.y));
+      h += first + `<details class="srcfold"><summary>Ще ${g.rel.length - FOLD}</summary>${rest}</details>`;
+    } else h += relBlocks;
+  }
+  if (g.other.length) { h += head("Інші документи", g.other.length); h += block(g.other, it => it.y ? `<span class="y">${it.y}</span>` : ""); }
+  if (g.memo.length) { h += head("Надгробки й фото", g.memo.length); h += block(g.memo, it => it.y ? `<span class="y">${it.y}</span>` : ""); }
+  if (g.oral.length) { h += head("Зі слів родини", g.oral.length); h += block(g.oral, () => ""); }
+  return h;
+}
+
+function eventRows(label, ev, extra) {
+  if (!ev) return "";
+  const parts = [];
+  if (ev.date) parts.push(fmtDate(ev.date));
+  if (ev.place) parts.push(esc(PLACES[ev.place]?.full || ev.place));
+  if (ev.house) parts.push(`хата № ${esc(ev.house)}`);
+  const hist = ev.place && PLACES[ev.place]?.historical;
+  let r = `<dt>${label}</dt><dd>${parts.join(", ") || "—"}${hist ? `<br><span class="sub">тоді: ${esc(hist)}</span>` : ""}${ev.note ? `<br><span class="sub">${esc(ev.note)}</span>` : ""}</dd>`;
+  if (extra) r += extra;
+  return r;
+}
+
+function markSel(id) {
+  document.querySelectorAll(".card.sel, .mini.sel").forEach(e => e.classList.remove("sel"));
+  document.querySelectorAll(`.card[data-id="${id}"], .mini[data-id="${id}"]`).forEach(e => e.classList.add("sel"));
+}
+function closePanel() { document.getElementById("panel").classList.remove("open"); document.querySelectorAll(".card.sel, .mini.sel").forEach(e => e.classList.remove("sel")); }
+function select(id, open = true) {
+  const p = P[id];
+  markSel(id);
+
+  let facts = "";
+  facts += eventRows("Народження", p.birth, p.birth?.baptism ? `<dt>Хрещення</dt><dd>${fmtDate(p.birth.baptism)}</dd>` : "");
+  if (p.death) {
+    facts += eventRows("Смерть", p.death, (p.death.burial ? `<dt>Похорон</dt><dd>${fmtDate(p.death.burial)}</dd>` : "")
+      + (p.death.age ? `<dt>Вік</dt><dd>${esc(p.death.age)}</dd>` : "")
+      + (p.death.cause ? `<dt>Причина</dt><dd>${esc(p.death.cause)}</dd>` : ""));
+  }
+  if (p.occupation) facts += `<dt>Заняття</dt><dd>${esc(p.occupation)}</dd>`;
+  if (p.married_names?.length) facts += `<dt>Прізвища у шлюбі</dt><dd>${p.married_names.map(esc).join(", ")}</dd>`;
+  if (p.variants?.length) facts += `<dt>Варіанти</dt><dd>${p.variants.map(esc).join(", ")}</dd>`;
+
+  const pf = parentFam(id);
+  let rel = "";
+  if (pf) {
+    const li = linkInfo(id);
+    const pm = '<span class="q"> (ймовірно)</span>';
+    rel += `<dt>Батько</dt><dd class="rel">${pf.husband ? personLink(pf.husband) + (li?.father ? pm : "") : "?"}</dd>`;
+    rel += `<dt>Мати</dt><dd class="rel">${pf.wife ? personLink(pf.wife) + (li?.mother ? pm : "") : "?"}</dd>`;
+    const sib = (pf.children || []).filter(c => c !== id);
+    if (sib.length) rel += `<dt>Брати, сестри</dt><dd class="rel">${sib.map(personLink).join("<br>")}</dd>`;
+    const hs = halfSibs(id);
+    if (hs.length) rel += `<dt>Зведені брати, сестри</dt><dd class="rel">${hs.map(h => personLink(h.id) + `<span class="q"> (${h.via})</span>`).join("<br>")}</dd>`;
+  }
+  spouseFams(id).forEach(f => {
+    const sp = f.husband === id ? f.wife : f.husband;
+    if (sp) rel += `<dt>Шлюб</dt><dd class="rel">${personLink(sp)}${f.marriage?.date ? `<br>${fmtDate(f.marriage.date)}${f.marriage.place ? ", " + esc(f.marriage.place) : ""}` : ""}</dd>`;
+    if (f.children?.length) rel += `<dt>Діти</dt><dd class="rel">${f.children.map(c => personLink(c) + (isProbParent(c, id) ? '<span class="q"> (ймовірно)</span>' : "")).join("<br>")}</dd>`;
+  });
+
+  const notes = (p.notes || []).map(n => `<li>${q(n)}</li>`).join("");
+  const srcs = docsHTML(p);
+
+  document.getElementById("panel").innerHTML = `
+    <button class="closebtn" type="button" data-close aria-label="Закрити">×</button>
+    <h2>${q(fullName(p))}</h2>
+    ${p.latin ? `<div class="latin" title="як записано в метриці">У метриці: ${q(p.latin)}</div>` : ""}
+    <div class="basis ${basisOf(p)}">${BASIS_TXT[basisOf(p)]}</div>${(() => { const li = linkInfo(id); if (!li) return ""; const who = li.father && li.mother ? "з батьками" : li.father ? "з батьком" : "з матір'ю"; return `<div class="basis prob">Зв'язок ${who} ймовірний, не підтверджений</div>${li.note ? `<div class="probnote">${esc(li.note)}</div>` : ""}`; })()}
+    ${depHTML(id)}
+    ${id !== ROOT ? `<button class="rootbtn" type="button" data-root="${id}">Показати предків цієї людини</button>` : ""}
+    <dl class="facts">${facts || "<dt>Дати</dt><dd>невідомі</dd>"}</dl>
+    ${rel ? `<h3>Родина</h3><dl class="facts">${rel}</dl>` : ""}
+    ${notes ? `<h3>Примітки</h3><ul class="notes">${notes}</ul>` : ""}
+    <h3>Документи</h3>${srcs || '<div class="sub">Поки немає.</div>'}`;
+  if (open) document.getElementById("panel").classList.add("open");
+}
+
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-close]")) { closePanel(); return; }
+  const rb = e.target.closest("[data-root]");
+  if (rb) { setRoot(rb.dataset.root); return; }
+  const go = e.target.closest("[data-go]");
+  if (go) { e.preventDefault(); select(go.dataset.go); document.querySelector(`.card[data-id="${go.dataset.go}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
+  const img = e.target.closest("img[data-full]");
+  if (img) { const lb = document.getElementById("lb"); lb.querySelector("img").src = img.dataset.full; lb.classList.add("on"); }
+});
+document.getElementById("lb").addEventListener("click", e => e.currentTarget.classList.remove("on"));
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const lb = document.getElementById("lb"); if (lb.classList.contains("on")) lb.classList.remove("on"); else closePanel(); } });
+
+// ---------- header, sources, theme
+document.getElementById("title").textContent = DATA.project.title;
+// прямі предки людини, для якої показано дерево, і окремо — усі люди бази
+function plural(n, one, few, many) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many; }
+function statLine(people, nSrc) {
+  const n = people.length;
+  return `<b>${n}</b> ${plural(n, "особа", "особи", "осіб")} · ${people.filter(isDocumented).length} з документами · ${nSrc} ${plural(nSrc, "архівний запис", "архівні записи", "архівних записів")}`;
+}
+const ALL_STATS = statLine(DATA.people, DATA.sources.filter(s => s.kind === "archive").length);
+function showStats() {
+  const ids = [...DEPS.keys()].filter(id => id !== ROOT);   // DEPS щойно заповнив render()
+  const anc = ids.map(id => P[id]);
+  const src = new Set(anc.flatMap(allSources).filter(x => S[x].kind === "archive"));
+  const prob = ids.filter(id => DEPS.get(id).length).length;
+  document.getElementById("sub").innerHTML =
+    `<span>Прямі предки:</span><span id="statanc" title="Предки людини, вибраної в полі «Предки для», без неї самої">${statLine(anc, src.size)}${prob ? ` · ${prob} за ймовірним зв'язком` : ""}</span>
+     <span>Усі разом:</span><span id="statall">${ALL_STATS}</span>
+     <span class="upd">оновлено ${fmtDate(DATA.project.updated)}</span>`;
+}
+document.getElementById("allsrc").innerHTML = DATA.sources.map(s => srcBlock(s.id)).join("");
+
+const tb = document.getElementById("themebtn");
+function setTheme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; try { localStorage.setItem("theme", t || ""); } catch (e) {} }
+try { const t = localStorage.getItem("theme"); if (t) setTheme(t); } catch (e) {}
+tb.addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  setTheme(dark ? "light" : "dark"); drawLines();
+});
+
+const start = location.hash.slice(1);
+
+// ---------- «Предки для»: поле з пошуком
+const rootq = document.getElementById("rootq"), rootlist = document.getElementById("rootlist");
+const RMAX = 60;
+// без регістру й апострофів, ґ = г; решта розділових знаків — межі слів
+const norm = s => String(s ?? "").toLowerCase().replace(/['’ʼ`]/g, "").replace(/ґ/g, "г").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const lifeYears = p => { const b = year(p.birth?.date), d = year(p.death?.date); return d ? `${b || "?"}–${d}` : b; };
+const HOME_GEN = new Map();   // прямі предки кореня дерева → покоління
+(function walk(n) { if (!(HOME_GEN.get(n.id) <= n.g)) HOME_GEN.set(n.id, n.g); n.parents.forEach(walk); })(buildNode(DATA.project.root, 0));
+const RIDX = DATA.people.map(p => ({
+  id: p.id, name: fullName(p), gen: HOME_GEN.get(p.id) ?? 99,
+  main: norm([p.surname, p.given].join(" ")).split(" "),
+  all: norm([p.surname, p.alias_surname, p.given, p.patronymic, ...(p.married_names || []), ...(p.variants || []), p.latin,
+    p.birth?.place, p.death?.place, p.birth?.date?.match(/\d{4}/)?.[0], p.death?.date?.match(/\d{4}/)?.[0]].filter(Boolean).join(" ")).split(" ")
+})).sort((a, b) => a.name.localeCompare(b.name, "uk"));
+let ropts = [], ract = -1;
+function findPeople(text) {
+  const words = norm(text).split(" ").filter(Boolean);
+  if (!words.length) return RIDX.filter(r => r.gen < 99).sort((a, b) => a.gen - b.gen);
+  const out = [];
+  for (const r of RIDX) {
+    let score = 0, ok = true;
+    for (const w of words) {
+      if (r.main.includes(w)) continue;
+      if (r.main.some(x => x.startsWith(w))) score += 1;
+      else if (r.all.includes(w)) score += 2;
+      else if (r.all.some(x => x.startsWith(w))) score += 3;
+      else { ok = false; break; }
+    }
+    if (ok) out.push([score, r]);
+  }
+  // спершу точніші збіги, серед рівних — прямі предки, далі за абеткою
+  return out.sort((a, b) => a[0] - b[0] || a[1].gen - b[1].gen).map(x => x[1]);
+}
+function openRootList(text) {
+  const found = findPeople(text);
+  ropts = found.slice(0, RMAX); ract = ropts.length ? 0 : -1;
+  rootlist.innerHTML = ropts.map((r, i) => {
+    const p = P[r.id], pl = p.birth?.place || p.death?.place;
+    const info = [lifeYears(p), pl && esc(pl), r.gen > 0 && r.gen < 99 && '<span class="anc">прямий предок</span>'].filter(Boolean).join(" · ");
+    return `<span class="opt" role="option" id="ropt${i}" data-i="${i}">${esc(r.name)}${info ? `<small>${info}</small>` : ""}</span>`;
+  }).join("") + (!found.length ? '<span class="msg">Нікого не знайдено</span>'
+    : found.length > RMAX ? `<span class="msg">Показано ${RMAX} із ${found.length}. Допишіть ім'я, село чи рік.</span>` : "");
+  rootlist.hidden = false; rootlist.scrollTop = 0;
+  rootq.setAttribute("aria-expanded", "true");
+  markOpt();
+}
+function markOpt() {
+  rootlist.querySelectorAll(".opt").forEach((o, i) => { o.classList.toggle("act", i === ract); o.setAttribute("aria-selected", i === ract); });
+  if (ract >= 0) { rootq.setAttribute("aria-activedescendant", "ropt" + ract); document.getElementById("ropt" + ract).scrollIntoView({ block: "nearest" }); }
+  else rootq.removeAttribute("aria-activedescendant");
+}
+function showRootName() { const p = P[ROOT], y = lifeYears(p); rootq.value = fullName(p) + (y ? ` (${y})` : ""); }
+function closeRootList() { rootlist.hidden = true; rootq.setAttribute("aria-expanded", "false"); rootq.removeAttribute("aria-activedescendant"); showRootName(); }
+function pickRoot(i) { const r = ropts[i]; if (!r) return; closeRootList(); rootq.blur(); setRoot(r.id); }
+rootq.addEventListener("focus", () => { rootq.select(); openRootList(""); });
+rootq.addEventListener("click", () => { if (rootlist.hidden) { rootq.select(); openRootList(""); } });
+rootq.addEventListener("input", () => openRootList(rootq.value));
+rootq.addEventListener("blur", closeRootList);
+rootq.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if (!rootlist.hidden) { e.stopPropagation(); closeRootList(); rootq.select(); } return; }
+  if (e.key === "Enter") { if (!rootlist.hidden) { e.preventDefault(); pickRoot(ract); } return; }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  if (rootlist.hidden) { openRootList(""); return; }
+  if (ropts.length) { ract = (ract + (e.key === "ArrowDown" ? 1 : -1) + ropts.length) % ropts.length; markOpt(); }
+});
+rootlist.addEventListener("mousedown", e => e.preventDefault());   // щоб поле не втрачало фокус
+rootlist.addEventListener("click", e => { const o = e.target.closest(".opt"); if (o) pickRoot(+o.dataset.i); });
+const sidechk = document.getElementById("sidechk");
+sidechk.checked = SHOW_SIDE;
+sidechk.addEventListener("change", () => { SHOW_SIDE = sidechk.checked; try { localStorage.setItem("side", SHOW_SIDE ? "1" : "0"); } catch (e) {} const cur = document.querySelector(".card.sel, .mini.sel")?.dataset.id; render(); if (cur) markSel(cur); });
+render();
+if (start && P[start]) { select(start); document.querySelector(`.card[data-id="${start}"]`)?.scrollIntoView({ block: "center", inline: "center" }); }
+try { if (location.hash) history.replaceState(null, "", location.pathname); } catch (e) {}
+</script>
+</body>
+</html>
